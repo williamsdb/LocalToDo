@@ -593,14 +593,26 @@ function openDialog(title, body, save, submitText = 'Save', remove) {
     '</h2><button type="button" class="icon" id="close-dialog" aria-label="Close dialog">×</button></div>' +
     '<div class="fields">' + body + '<div class="action-row"><button class="primary">' +
     submitText + '</button>' + (remove ? '<button class="danger" type="button" id="remove-view">Delete</button>' : '') + '</div></div>';
-  $('dialog').setAttribute('aria-labelledby', 'dialog-title');
-  $('close-dialog').onclick = () => $('dialog').close();
+  const dialog = $('dialog');
+  dialog.setAttribute('aria-labelledby', 'dialog-title');
+  const close = $('close-dialog');
+  close.onclick = () => dialog.close();
+  close.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    const bounds = close.getBoundingClientRect();
+    if (!event.cancelable || event.touches.length || event.changedTouches.length !== 1 ||
+        touch.clientX < bounds.left || touch.clientX > bounds.right ||
+        touch.clientY < bounds.top || touch.clientY > bounds.bottom) return;
+    // Dismiss before Safari's synthesized click, including when the keyboard is open.
+    event.preventDefault();
+    dialog.close();
+  }, { passive: false });
   form.onsubmit = event => {
     event.preventDefault();
     run(() => save(form));
   };
   if (remove) $('remove-view').onclick = () => run(remove);
-  $('dialog').showModal();
+  dialog.showModal();
 }
 
 const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month'];
