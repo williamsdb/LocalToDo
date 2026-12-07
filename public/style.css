@@ -131,7 +131,7 @@ dialog::backdrop{background:#17293e80}
 }
 .subtask-form input{flex:1}
 .subtask-form button{flex:none}
-@media(max-width:660px){.quick .icon{min-width:28px}.quick input{font-size:.875rem}}
+@media(max-width:660px){.quick .icon{min-width:28px}}
 
 
 .quick,.subtask-form{position:relative}
@@ -156,3 +156,8 @@ dialog::backdrop{background:#17293e80}
 .quick .quick-url-field input{border:1px solid var(--line);padding:8px 10px}
 .quick .quick-url-field input:focus-visible{outline:2px solid var(--accent)}
 .task-link{color:var(--accent);justify-self:start;font-size:.875rem}
+
+@media(max-width:660px), (pointer:coarse){
+  /* Keep mobile Safari from zooming the page when a form control receives focus. */
+  input,select,textarea,.task-tools :is(input,select){font-size:max(16px,1rem)}
+}

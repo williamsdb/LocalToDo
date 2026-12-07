@@ -270,7 +270,7 @@ function bindTaskSwipes(container) {
     }
     if (distance < 0) {
       reset(row);
-      postponeDialog([current]);
+      postponeDialog([current], false);
       return;
     }
     row.style.setProperty('--swipe-x', width + 'px');
@@ -615,7 +615,8 @@ async function postponeTasks(tasks, value) {
   notice(updated === 1 ? 'Task postponed.' : updated + ' tasks postponed.');
 }
 
-function postponeDialog(tasks) {
+function postponeDialog(tasks, focusInterval = matchMedia('(hover: hover) and (pointer: fine)').matches &&
+  !matchMedia('(max-width: 660px)').matches) {
   const now = base();
   const dueDates = [...new Set(tasks.map(task => task.due))];
   function preview(value) {
@@ -630,7 +631,8 @@ function postponeDialog(tasks) {
   }
 
   openDialog('Postpone by',
-    field('Interval', '<input id="postpone-value" name="interval" placeholder="e.g. 2 weeks" maxlength="20" autocomplete="off" autofocus>') +
+    field('Interval', '<input id="postpone-value" name="interval" placeholder="e.g. 2 weeks" maxlength="20" autocomplete="off"' +
+      (focusInterval ? ' autofocus' : '') + '>') +
     '<div class="postpone-options">' + postponeOptions.map(value =>
       '<button type="button" data-interval="' + value + '"><span>' + value + '</span><span class="hint">' +
       escape(preview(value)) + '</span></button>').join('') +
