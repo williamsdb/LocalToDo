@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eff5fb">
+  <title>LocalToDo</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <button class="icon mobile-menu" id="menu" aria-label="Show navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <img src="/icon.svg" alt="" width="34" height="34">
+      <span>LocalToDo</span>
+    </div>
+    <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks"><kbd>/</kbd></label>
+    <button class="quiet import" id="import">Import<span> from RTM</span></button>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="Task navigation">
+      <nav id="views" aria-label="Date views"></nav>
+      <section>
+        <div class="nav-heading"><h2>My lists</h2><button class="icon" id="new-list" aria-label="New list">+</button></div>
+        <nav id="lists" aria-label="My lists"></nav>
+        <button class="quiet empty-lists" id="empty-lists" aria-pressed="false" hidden>Show empty lists</button>
+      </section>
+      <section>
+        <div class="nav-heading"><h2>Smart lists</h2><button class="icon" id="new-filter" aria-label="New smart list">+</button></div>
+        <nav id="filters" aria-label="Smart lists"></nav>
+      </section>
+    </aside>
+    <main class="main">
+      <div class="page-heading">
+        <div><p class="calendar-date" id="calendar-date"></p><h1 id="heading">All tasks</h1></div>
+        <button class="quiet" id="edit-view" hidden>Edit</button>
+      </div>
+      <form id="quick" class="quick">
+        <button class="icon" type="button" id="focus-add" aria-label="Focus task entry">+</button>
+        <input id="quick-title" aria-label="New task" placeholder="Add a task… e.g. Call Alex tom !1" autocomplete="off" required maxlength="260">
+        <button class="quiet" id="quick-url-toggle" type="button" aria-expanded="false" aria-controls="quick-url-field">URL</button>
+        <button class="primary" type="submit">Add task</button>
+        <label class="quick-url-field" id="quick-url-field" hidden>
+          Task URL
+          <input id="quick-url" type="url" inputmode="url" autocomplete="off" placeholder="https://example.com" maxlength="8192" disabled>
+        </label>
+      </form>
+      <div class="task-tools">
+        <div class="tabs" aria-label="Task status">
+          <button data-status="active">Active</button><button data-status="done">Completed</button><button data-status="all">All</button>
+        </div>
+        <select id="date-filter" aria-label="Filter by due date"></select>
+        <input id="filter-date" type="date" aria-label="Filter date" hidden>
+        <label class="group-by">Group by
+          <select id="group-by">
+            <option value="date">Due date</option>
+            <option value="list">List</option>
+          </select>
+        </label>
+      </div>
+      <div class="selection-tools" id="selection-tools" aria-label="Selected task actions" hidden>
+        <span id="selection-count" role="status"></span>
+        <button class="quiet" id="complete-selection" aria-keyshortcuts="C">Complete</button>
+        <button class="quiet" id="reopen-selection" hidden>Reopen</button>
+        <button class="quiet" id="postpone-selection" aria-keyshortcuts="P" hidden>Postpone</button>
+        <label>Priority <select id="selection-priority">
+          <option value="">Choose</option><option value="1">1 · High</option>
+          <option value="2">2 · Medium</option><option value="3">3 · Low</option>
+          <option value="0">None</option>
+        </select></label>
+        <button class="quiet" id="clear-selection">Clear</button>
+      </div>
+      <div id="task-list"></div>
+    </main>
+    <aside class="details" id="details" aria-label="Task details" hidden></aside>
+  </div>
+  <dialog id="dialog"><form id="dialog-form"></form></dialog>
+  <p id="notice" role="status" hidden></p>
+</body>
+</html>

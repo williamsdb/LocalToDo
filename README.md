@@ -1,0 +1,87 @@
+# LocalToDo
+
+LocalToDo is a single-user, self-hosted task manager for desktop and mobile browsers. All browsers use the same server-side SQLite database.
+
+## Run locally
+
+Install Node.js 24 or later. From this directory, run:
+
+```sh
+npm start
+```
+
+Open [LocalToDo](http://127.0.0.1:3000). The default server listens on loopback. It creates its database in `data/localtodo.sqlite`.
+
+## Disposable testing on a Mac
+
+With Node.js 24 or later installed, run this from the project directory:
+
+```sh
+npm run sandbox
+```
+
+Open the URL printed in Terminal. Each run starts an empty database on a fresh localhost port, so you can use it alongside the regular instance. To test migration, import a copy of your RTM export into this instance. Press **Control-C** in Terminal when you're done. The server stops and removes the temporary database. Your original export stays where you saved it.
+
+This mode isolates test data and restricts access to your Mac. It runs with your macOS user's permissions. Set `APP_PASSWORD` before launch if you also want a browser sign-in. Cleanup runs on normal stop, including Control-C. A forced kill or power loss can leave the temporary directory under the macOS temporary directory.
+
+## Self-host
+
+Run `npm start` as a persistent service on your host, or build the included Docker image. Put the app behind an HTTPS reverse proxy before using it over a network. Forward the Authorization header and set the proxy's request body limit to 128 MiB if you want to allow the full import size.
+
+Set these environment variables in your service or container configuration:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_PASSWORD` | Unset | Browser password. Required when binding beyond loopback. Set it behind a reverse proxy too. |
+| `APP_USER` | `localtodo` | Browser username. |
+| `API_TOKEN` | Unset | Optional separate bearer token for creating tasks. |
+| `APP_TIME_ZONE` | `Europe/London` | IANA time zone for relative dates and completion-based repeats. |
+| `DATA_DIR` | `data/` in the project | Persistent writable directory for SQLite. |
+| `HOST` | `127.0.0.1` | Bind address. The Docker image defaults to `0.0.0.0`. |
+| `PORT` | `3000` | HTTP port. |
+
+Example for an HTTPS proxy running on the same host, with `APP_PASSWORD` and optional `API_TOKEN` already exported in your shell:
+
+```sh
+docker build -t localtodo .
+docker run -d --name localtodo --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v localtodo-data:/app/data \
+  -e APP_PASSWORD -e API_TOKEN localtodo
+```
+
+Back up the database with SQLite's online backup command, or stop the service before copying the data directory.
+
+## Everyday use
+
+- Select one or more task checkboxes, then press **C** to complete, **1**, **2** or **3** to set priority, or **4** to clear priority. The selection toolbar provides the same actions for touch screens.
+- Use **URL** beside quick entry or paste a link after the task title in Smart Add. Edit the saved link under **Task URL** in task details.
+- Select dated, active tasks and press **P** or choose **Postpone** in the toolbar. Pick a preset or enter an interval like `3 weeks`. **Shift+P** postpones by one day. Dates move from their existing due dates, with overdue results brought forward to today.
+- Empty ordinary lists are hidden in the sidebar. Use **Show empty lists** to access them.
+- Press **N** or **T** to focus quick entry and **/** to search. **Esc** closes task details.
+- Use Smart Add with entries like `This is a test !1 #projects tom`. Use `!1`–`!3` for priority, `#Name` for an existing list or a tag, `*weekly` or `*after 3 days` for an interval repeat, and `// note text` for a note. Quote a multiword tag, for example `#"home repairs"`. Dates work either on their own or with `^`, including `tod`, `tom`, `next Friday`, `in 2 weeks`, and `YYYY-MM-DD`. Use a caret if a date could be mistaken for part of a list name. In task details, use `tod`, `tom` or `YYYY-MM-DD`.
+- Smart Add suggests dates, priorities, list and tag names, and repeat intervals as you type. Use the arrow keys and Enter, press Tab to accept the first or highlighted option, or tap a suggestion.
+- Choose **Every** to schedule from the current due date, or **After completion** to schedule from the day you check it off. Both support intervals in days, weeks, months, and years. With **Every**, weekly repeats can use a specific weekday and monthly repeats can use an ordinal weekday such as the second Thursday. Completing a recurring parent creates a new occurrence with a fresh copy of its subtasks.
+- Use the built-in date views or create a Smart List combining search text, list, date, priority, and status. Relative dates update as the day changes.
+
+## Import from Remember The Milk
+
+1. In RTM, go to **Account settings → Export → Download Export** and keep the JSON file as your original backup. [RTM export help](https://www.rememberthemilk.com/help/answer/accounts-backup?hl=en-US)
+2. Open **Import from RTM** in LocalToDo and select that JSON file. LocalToDo accepts RTM JSON exports up to 128 MiB (134,217,728 bytes).
+3. Review the import report. It gives counts and flags unsupported repeat rules and Smart Lists. You can set replacement rules in task details and recreate filters in the Smart Lists section.
+
+The import handles lists, open tasks, due dates, nested subtasks, notes, URLs, priorities, basic interval recurrence, and Smart Lists that use supported criteria joined with AND. It skips completed or trashed tasks, tasks in archived lists, and descendants of excluded tasks. It also deduplicates previously imported task IDs. This keeps existing LocalToDo tasks intact. Reimporting can restore missing URLs from older imports and newly supported repeat rules that were previously flagged for review. It is a one-way migration. Other advanced recurrence patterns, complex saved searches, precise due times, attachments, tags, and sharing are outside the import's supported fields. Numeric due timestamps are reduced to their UTC calendar dates.
+
+## Create tasks through the API
+
+Use `POST /api/tasks` with JSON and your `API_TOKEN`. The bearer token grants only task creation.
+
+```sh
+curl --fail-with-body https://todo.example.com/api/tasks \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"title":"Renew passport","due":"tom"}'
+```
+
+The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `url`, `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
+
+Run the model and migration regression tests with `npm test`.

@@ -1,0 +1,737 @@
+import { sortLists } from './list-order.js';
+import { dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today } from './dates.js';
+import { openableTaskUrl, taskUrlLimit } from './task-url.js';
+
+const $ = id => document.getElementById(id);
+const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+const options = (values, selected) => values.map(([value, label]) =>
+  '<option value="' + escape(value) + '"' + (value === selected ? ' selected' : '') + '>' + escape(label) + '</option>').join('');
+const views = [
+  ['all', 'All tasks', '▤'], ['today', 'Today', '◉'], ['tomorrow', 'Tomorrow', '◷'],
+  ['week', 'This week', '▦'], ['overdue', 'Overdue', '◴'], ['none', 'No due date', '○']
+];
+const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
+const absoluteFilters = ['before', 'after', 'on'];
+let state = { tasks: [], lists: [], filters: [], zone: 'Europe/London' };
+let view = 'all';
+let status = 'active';
+let dateType = 'any';
+let filterDate = '';
+let selected = null;
+const checkedTasks = new Set();
+let showEmptyLists = false;
+let noticeTimer;
+let busy = false;
+const base = () => today(state.zone);
+const listById = id => state.lists.find(list => list.id === id);
+const currentFilter = () => state.filters.find(filter => view === 'filter:' + filter.id);
+const currentList = () => state.lists.find(list => view === 'list:' + list.id);
+const listOptions = (selected, all = false) => options([
+  ...(all ? [['', 'Any list']] : []), ...state.lists.map(list => [list.id, list.name])
+], selected);
+const dateSelection = selected => options(Object.entries(dateOptions), selected);
+
+async function api(path, method = 'GET', body) {
+  const response = await fetch('/api/' + path, method === 'GET' ? {} : {
+    method, headers: { 'Content-Type': 'application/json' }, body: body instanceof Blob ? body : JSON.stringify(body ?? {})
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? 'Request failed.');
+  return result;
+}
+
+function notice(message) {
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 4500);
+}
+
+async function refresh(full = true) {
+  state = await api('state');
+  render(full);
+}
+
+async function run(action, full = true) {
+  if (busy) return;
+  busy = true;
+  document.body.setAttribute('aria-busy', 'true');
+  try {
+    await action();
+    await refresh(full);
+  } catch (error) {
+    notice(error.message);
+    return;
+  } finally {
+    document.body.removeAttribute('aria-busy');
+    busy = false;
+  }
+}
+
+function fitsStatus(task, selectedStatus) {
+  return selectedStatus === 'all' || !!task.completedAt === (selectedStatus === 'done');
+}
+
+function fitsQuery(task, query) {
+  const haystack = [task.title, task.notes, ...(task.tags ?? []).flatMap(tag => [tag, '#' + tag])].join(' ').toLowerCase();
+  return query.toLowerCase().trim().split(/\s+/).every(word => haystack.includes(word));
+}
+
+function visibleTasks(key, selectedStatus, withSearch = false) {
+  const now = base();
+  const list = state.lists.find(item => key === 'list:' + item.id);
+  const filter = state.filters.find(item => key === 'filter:' + item.id);
+  const viewDate = views.some(item => item[0] === key) && key !== 'all' ? key : 'any';
+  return state.tasks.filter(task => fitsStatus(task, selectedStatus) &&
+    (!list || task.listId === list.id) &&
+    (!filter?.listId || task.listId === filter.listId) &&
+    (!filter?.priority || String(task.priority) === filter.priority) &&
+    (!filter?.query || fitsQuery(task, filter.query)) &&
+    matchesDate(task.due, filter?.dateType ?? viewDate, now, filter?.date) &&
+    (!withSearch || (fitsQuery(task, $('search').value) &&
+      matchesDate(task.due, absoluteFilters.includes(dateType) && !filterDate ? 'any' : dateType, now, filterDate))));
+}
+
+function navItem(key, name, icon, count) {
+  return '<button class="nav-item" data-view="' + escape(key) + '" aria-current="' + (key === view) + '">' +
+    '<span class="nav-symbol" aria-hidden="true">' + icon + '</span><span class="nav-name">' + escape(name) +
+    '</span>' + (count ? '<span class="count">' + count + '</span>' : '') + '</button>';
+}
+
+function renderNav() {
+  $('views').innerHTML = views.map(([key, name, icon]) => navItem(key, name, icon, visibleTasks(key, 'active').length)).join('');
+  const occupied = new Set(state.tasks.map(task => task.listId));
+  const emptyControl = $('empty-lists');
+  emptyControl.hidden = state.lists.every(list => occupied.has(list.id));
+  emptyControl.textContent = showEmptyLists ? 'Hide empty lists' : 'Show empty lists';
+  emptyControl.setAttribute('aria-pressed', String(showEmptyLists));
+  $('lists').innerHTML = sortLists(state.lists).filter(list => showEmptyLists || occupied.has(list.id)).map(list =>
+    navItem('list:' + list.id, list.name, '<span class="dot ' + escape(list.color) + '"></span>',
+      visibleTasks('list:' + list.id, 'active').length)).join('');
+  $('filters').innerHTML = state.filters.map(filter => navItem('filter:' + filter.id, filter.name, '◇',
+    visibleTasks('filter:' + filter.id, filter.status).length)).join('');
+}
+
+function dateLabel(due) {
+  const now = base();
+  if (due === now) return 'Today';
+  if (due === shift(now, 1)) return 'Tomorrow';
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: 'UTC', day: 'numeric', month: 'short', ...(due.slice(0,4) !== now.slice(0,4) ? { year: 'numeric' } : {})
+  }).format(new Date(due));
+}
+
+function checkbox(task) {
+  return '<label class="toggle"><input type="checkbox" data-toggle="' + escape(task.id) + '" aria-label="' +
+    (task.completedAt ? 'Reopen ' : 'Complete ') + escape(task.title) + '"' + (task.completedAt ? ' checked' : '') + '></label>';
+}
+
+function selectionCheckbox(task) {
+  return '<label class="toggle"><input type="checkbox" data-select-task="' + escape(task.id) +
+    '" aria-label="Select ' + escape(task.title) + '"' + (checkedTasks.has(task.id) ? ' checked' : '') + '></label>';
+}
+
+function renderSelection() {
+  const tasks = state.tasks.filter(task => checkedTasks.has(task.id));
+  $('selection-tools').hidden = tasks.length === 0;
+  $('selection-count').textContent = tasks.length + ' selected';
+  $('complete-selection').hidden = !tasks.some(task => !task.completedAt);
+  $('reopen-selection').hidden = !tasks.some(task => task.completedAt);
+  $('postpone-selection').hidden = !tasks.some(task => task.due && !task.completedAt);
+}
+
+function changeSelection(change) {
+  const ids = state.tasks.filter(task => checkedTasks.has(task.id) &&
+    (change.completed === undefined || !!task.completedAt !== change.completed)).map(task => task.id);
+  if (!ids.length) return;
+  run(async () => {
+    await api('tasks/bulk', 'PATCH', { ids, ...change });
+    if (change.completed !== undefined) for (const id of ids) checkedTasks.delete(id);
+    notice(change.completed === undefined ? 'Priority updated.' : change.completed ? 'Tasks completed.' : 'Tasks reopened.');
+  });
+}
+
+function taskRow(task, byId) {
+  const parent = byId.get(task.parentId);
+  const list = listById(task.listId);
+  const trail = [list?.name, parent?.title, ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
+  const priority = [1, 2, 3].includes(task.priority) ? task.priority : null;
+  return '<div class="task-row' + (selected === task.id ? ' selected' : '') + (checkedTasks.has(task.id) ? ' checked' : '') + (task.completedAt ? ' done' : '') + '"' +
+    (priority ? ' data-priority="' + priority + '" title="Priority ' + priority + '"' : '') + '>' +
+    selectionCheckbox(task) + '<button class="task-open" data-open="' + escape(task.id) + '"><span><span class="task-name">' +
+    escape(task.title) + '</span><span class="task-list-name">' + escape(trail) + '</span>' +
+    (priority ? '<span class="visually-hidden">Priority ' + priority + '</span>' : '') + '</span>' +
+    '<span class="task-meta' + (!task.completedAt && task.due && task.due < base() ? ' overdue' : '') + '">' +
+    (task.recurrence ? '<span aria-label="Repeats" title="Repeats">↻</span> ' : '') +
+    (task.due ? escape(dateLabel(task.due)) : '') + '</span></button></div>';
+}
+
+function dueDateGroups(tasks, now) {
+  const tomorrow = shift(now, 1);
+  const groups = new Map([['Overdue', []], ['Today', []], ['Tomorrow', []], ['Upcoming', []],
+    ['No due date', []], ['Completed', []]]);
+  for (const task of tasks) {
+    const group = task.completedAt ? 'Completed' : !task.due ? 'No due date' : task.due < now ? 'Overdue' :
+      task.due === now ? 'Today' : task.due === tomorrow ? 'Tomorrow' : 'Upcoming';
+    groups.get(group).push(task);
+  }
+  return [...groups];
+}
+
+function listGroups(tasks) {
+  const groups = new Map(state.lists.map(list => [list.id, []]));
+  const unassigned = [];
+  for (const task of tasks) (groups.get(task.listId) ?? unassigned).push(task);
+  return [...sortLists(state.lists).map(list => [list.name, groups.get(list.id)]), ['No list', unassigned]];
+}
+
+function renderTasks() {
+  const byId = new Map(state.tasks.map(task => [task.id, task]));
+  const visible = visibleTasks(view, status, true);
+  const visibleIds = new Set(visible.map(task => task.id));
+  for (const id of checkedTasks) if (!visibleIds.has(id)) checkedTasks.delete(id);
+  renderSelection();
+
+  visible.sort((a, b) => Number(!!a.completedAt) - Number(!!b.completedAt) ||
+    (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.priority || 4) - (b.priority || 4) ||
+    a.title.localeCompare(b.title));
+  const groups = $('group-by').value === 'list' ? listGroups(visible) : dueDateGroups(visible, base());
+  const html = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) =>
+    '<section class="group"><h2>' + escape(name) + '</h2><div class="rows">' +
+    tasks.map(task => taskRow(task, byId)).join('') + '</div></section>').join('');
+  $('task-list').innerHTML = html || '<div class="empty"><strong>No tasks here</strong><p>' +
+    (view === 'all' && status === 'active' && dateType === 'any' && !$('search').value
+      ? 'Add a task to get started.' : 'Tasks matching this view will appear here.') + '</p></div>';
+}
+
+function render(full = true) {
+  renderNav();
+  const list = currentList();
+  const filter = currentFilter();
+  $('heading').textContent = list?.name ?? filter?.name ?? views.find(item => item[0] === view)?.[1] ?? 'All tasks';
+  $('calendar-date').textContent = new Intl.DateTimeFormat(undefined, {
+    timeZone: state.zone, weekday: 'long', day: 'numeric', month: 'long'
+  }).format(new Date());
+  $('edit-view').hidden = !(filter || (list && list.id !== 'inbox'));
+  for (const tab of document.querySelectorAll('[data-status]')) {
+    tab.setAttribute('aria-pressed', tab.dataset.status === status);
+  }
+  $('date-filter').innerHTML = dateSelection(dateType);
+  $('filter-date').hidden = !absoluteFilters.includes(dateType);
+  $('filter-date').value = filterDate;
+  renderTasks();
+  if (full) renderDetails();
+}
+
+function bindSmartAdd(input, listId) {
+  const menu = document.createElement('div');
+  menu.id = input.id + '-suggestions';
+  menu.className = 'smart-suggestions';
+  menu.setAttribute('role', 'listbox');
+  menu.setAttribute('aria-label', 'Smart Add suggestions');
+  menu.hidden = true;
+  input.after(menu);
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', menu.id);
+  input.setAttribute('aria-expanded', 'false');
+  let suggestions;
+  let active = -1;
+
+  function close() {
+    suggestions = null;
+    active = -1;
+    menu.hidden = true;
+    menu.replaceChildren();
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  }
+
+  function highlight(index) {
+    active = index;
+    for (const [number, option] of [...menu.children].entries()) {
+      option.setAttribute('aria-selected', String(number === index));
+    }
+    const option = menu.children[index];
+    input.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  }
+
+  function accept(index) {
+    const { start, end, options } = suggestions;
+    const completion = options[index].value;
+    const space = input.value[end] === ' ' ? '' : ' ';
+    if (input.value.length - (end - start) + completion.length + space.length > input.maxLength) return;
+    input.setRangeText(completion + space, start, end, 'end');
+    if (!space) input.setSelectionRange(input.selectionEnd + 1, input.selectionEnd + 1);
+    input.focus();
+    close();
+  }
+
+  function update() {
+    if (input.selectionStart !== input.selectionEnd) return close();
+    const lists = state.lists.filter(list => !listId || list.id === listId).map(list => list.name);
+    const tags = state.tasks.flatMap(task => task.tags ?? []);
+    suggestions = smartSuggestions(input.value, input.selectionStart, lists, tags);
+    if (!suggestions) return close();
+    active = -1;
+    input.removeAttribute('aria-activedescendant');
+    menu.innerHTML = suggestions.options.map(({ label, kind }, index) =>
+      '<div role="option" aria-selected="false" id="' + menu.id + '-' + index + '" data-index="' + index +
+      '"><strong>' + escape(label) + '</strong><span>' + escape(kind) + '</span></div>').join('');
+    menu.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  }
+
+  input.addEventListener('input', event => { if (!event.isComposing) update(); });
+  input.addEventListener('compositionend', update);
+  input.addEventListener('click', update);
+  input.addEventListener('blur', close);
+  input.form.addEventListener('submit', close);
+  menu.addEventListener('pointerdown', event => event.preventDefault());
+  menu.addEventListener('click', event => {
+    const option = event.target.closest('[role="option"]');
+    if (suggestions && option) accept(Number(option.dataset.index));
+  });
+  input.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      close();
+      return;
+    }
+    if (!suggestions && event.key === 'ArrowDown') update();
+    if (!suggestions) return;
+    if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault();
+      const length = suggestions.options.length;
+      const next = event.key === 'ArrowDown' ? active + 1 : active < 0 ? length - 1 : active - 1;
+      highlight((next + length) % length);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if ((event.key === 'Enter' && active >= 0) || (event.key === 'Tab' && !event.shiftKey)) {
+      event.preventDefault();
+      accept(Math.max(active, 0));
+    }
+  });
+}
+
+function field(label, control) {
+  return '<label>' + label + control + '</label>';
+}
+
+function renderDetails() {
+  const panel = $('details');
+  const task = state.tasks.find(item => item.id === selected);
+  panel.hidden = !task;
+  if (!task) return;
+  const repeat = task.recurrence;
+  const link = openableTaskUrl(task.url);
+  const parent = state.tasks.find(item => item.id === task.parentId);
+  const children = state.tasks.filter(item => item.parentId === task.id);
+  panel.innerHTML = '<div class="detail-header"><h2>Task details</h2><button class="icon" id="close-detail" aria-label="Close task details">×</button></div>' +
+    (parent ? '<button class="quiet" data-open="' + escape(parent.id) + '">Parent · ' + escape(parent.title) + '</button>' : '') +
+    '<form id="edit-task" class="fields">' +
+    field('Task name', '<input name="title" required maxlength="240" value="' + escape(task.title) + '">') +
+    field('List', '<select name="listId"' + (task.parentId ? ' disabled' : '') + '>' + listOptions(task.listId) + '</select>') +
+    '<div class="field-row">' +
+    field('Due date', '<input name="due" placeholder="tod, tom or YYYY-MM-DD" value="' + escape(task.due) + '">') +
+    field('Priority', '<select name="priority">' + options([['0','None'],['1','High'],['2','Medium'],['3','Low']], String(task.priority)) + '</select>') +
+    '</div>' +
+    field('Repeat', '<select name="mode" id="repeat-mode">' + options([
+      ['', 'Does not repeat'], ['every','Every (from due date)'], ['after','After completion']
+    ], repeat?.mode ?? '') + '</select>') +
+    '<div class="field-row" id="repeat-fields"' + (repeat ? '' : ' hidden') + '>' +
+    field('Interval', '<input name="interval" type="number" min="1" max="999" required value="' + (repeat?.interval ?? 1) + '">') +
+    field('Unit', '<select name="unit">' + options([['day','Days'],['week','Weeks'],['month','Months'],['year','Years']], repeat?.unit ?? 'week') + '</select>') +
+    '</div>' +
+    '<div class="field-row" id="repeat-pattern" hidden>' +
+    field('Weekday', '<select name="weekday">' + options([['', 'Same day as due date'],
+      ...['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => [String(index), day])
+    ], String(repeat?.weekday ?? '')) + '</select>') +
+    '<div id="repeat-ordinal" hidden>' + field('Week of month', '<select name="ordinal">' +
+      options([['1','First'],['2','Second'],['3','Third'],['4','Fourth'],['5','Fifth'],['-1','Last']],
+        String(repeat?.ordinal ?? 1)) + '</select>') + '</div></div>' +
+    (task.importedRepeat ? '<p class="hint">Review imported repeat rule: ' + escape(task.importedRepeat) + '</p>' : '') +
+    field('Tags', '<textarea name="tags" rows="1" placeholder="One tag per line">' + escape((task.tags ?? []).join('\n')) + '</textarea>') +
+    field('Task URL', '<input type="url" name="url" inputmode="url" maxlength="' + taskUrlLimit +
+      '" placeholder="https://example.com" value="' + escape(task.url) + '">') +
+    (link ? '<a class="task-link" target="_blank" rel="noopener noreferrer" href="' + escape(link) + '">Open task URL</a>' : '') +
+    field('Notes', '<textarea name="notes" rows="3">' + escape(task.notes) + '</textarea>') +
+    '<div class="action-row"><button class="primary" type="submit">Save changes</button>' +
+    '<button type="button" class="danger" id="delete-task">Delete</button></div></form>' +
+    '<section class="subtasks"><h3>Subtasks</h3>' +
+    children.map(child => '<div class="subtask-line">' + checkbox(child) + '<button data-open="' +
+      escape(child.id) + '">' + escape(child.title) + '</button></div>').join('') +
+    (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
+    '</section>';
+  const edit = $('edit-task');
+  const { mode, unit, weekday } = edit.elements;
+  function repeatFields() {
+    $('repeat-fields').hidden = !mode.value;
+    const weekdayPattern = mode.value === 'every' && ['week', 'month'].includes(unit.value);
+    $('repeat-pattern').hidden = !weekdayPattern;
+    weekday.disabled = !weekdayPattern;
+    $('repeat-ordinal').hidden = !weekdayPattern || unit.value !== 'month' || weekday.value === '';
+  }
+  for (const control of [mode, unit, weekday]) control.addEventListener('change', repeatFields);
+  repeatFields();
+  $('close-detail').onclick = closeDetail;
+  $('edit-task').onsubmit = event => {
+    event.preventDefault();
+    const values = formValues(event.currentTarget);
+    const payload = { title: values.title, due: values.due, listId: values.listId ?? task.listId,
+      notes: values.notes, priority: Number(values.priority), tags: values.tags.split(/\r?\n/).map(tag => tag.trim()).filter(Boolean) };
+    if (values.url.trim() !== (task.url ?? '')) payload.url = values.url.trim();
+    if (values.mode || task.recurrence) {
+      payload.recurrence = values.mode ? { mode: values.mode, unit: values.unit, interval: Number(values.interval) } : null;
+      if (payload.recurrence && values.weekday) {
+        payload.recurrence.weekday = Number(values.weekday);
+        if (values.unit === 'month') payload.recurrence.ordinal = Number(values.ordinal);
+        else payload.recurrence.weekStart = repeat?.weekStart ?? 1;
+      }
+    }
+    run(async () => {
+      await api('tasks/' + task.id, 'PATCH', payload);
+      notice('Task saved.');
+    });
+  };
+  $('delete-task').onclick = () => {
+    if (!confirm('Delete this task and all its subtasks?')) return;
+    run(async () => { await api('tasks/' + task.id, 'DELETE'); selected = null; notice('Task deleted.'); });
+  };
+  if ($('subtask-title')) bindSmartAdd($('subtask-title'), task.listId);
+  if ($('new-subtask')) $('new-subtask').onsubmit = event => {
+    event.preventDefault();
+    const values = formValues(event.currentTarget);
+    run(async () => {
+      const payload = quickAdd(values.title, base(), state.lists);
+      if (payload.listId && payload.listId !== task.listId) throw new Error('Subtasks use their parent’s list.');
+      await api('tasks', 'POST', { ...payload, listId: task.listId, parentId: task.id });
+      notice('Subtask added.');
+    });
+  };
+}
+
+function closeDetail() {
+  const opener = [...document.querySelectorAll('.task-open')].find(button => button.dataset.open === selected);
+  selected = null;
+  renderDetails();
+  document.querySelector('.task-row.selected')?.classList.remove('selected');
+  (opener ?? $('quick-title')).focus();
+}
+
+function formValues(form) { return Object.fromEntries(new FormData(form)); }
+
+function closeMenu() {
+  $('sidebar').classList.remove('open');
+  $('menu').setAttribute('aria-expanded', 'false');
+}
+
+function showView(key) {
+  checkedTasks.clear();
+  view = key;
+  status = currentFilter()?.status ?? 'active';
+  dateType = 'any';
+  filterDate = '';
+  $('search').value = '';
+  selected = null;
+  closeMenu();
+  render();
+}
+
+function openDialog(title, body, save, submitText = 'Save', remove) {
+  const form = $('dialog-form');
+  form.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + escape(title) +
+    '</h2><button type="button" class="icon" id="close-dialog" aria-label="Close dialog">×</button></div>' +
+    '<div class="fields">' + body + '<div class="action-row"><button class="primary">' +
+    submitText + '</button>' + (remove ? '<button class="danger" type="button" id="remove-view">Delete</button>' : '') + '</div></div>';
+  $('dialog').setAttribute('aria-labelledby', 'dialog-title');
+  $('close-dialog').onclick = () => $('dialog').close();
+  form.onsubmit = event => {
+    event.preventDefault();
+    run(() => save(form));
+  };
+  if (remove) $('remove-view').onclick = () => run(remove);
+  $('dialog').showModal();
+}
+
+const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month'];
+
+function tasksToPostpone() {
+  return state.tasks.filter(task => task.due && !task.completedAt &&
+    (checkedTasks.size ? checkedTasks.has(task.id) : task.id === selected));
+}
+
+async function postponeTasks(tasks, value) {
+  const { updated } = await api('tasks/bulk', 'PATCH', { ids: tasks.map(task => task.id), postpone: value });
+  notice(updated === 1 ? 'Task postponed.' : updated + ' tasks postponed.');
+}
+
+function postponeDialog(tasks) {
+  const now = base();
+  const dueDates = [...new Set(tasks.map(task => task.due))];
+  function preview(value) {
+    const interval = postponeInterval(value);
+    if (!interval) return '';
+    const dates = dueDates.map(due => postponedDue(due, interval, now));
+    if (dates.some(date => !date)) return 'Date out of range';
+    dates.sort();
+    const first = dates[0];
+    const last = dates.at(-1);
+    return first === last ? dateLabel(first) : dateLabel(first) + ' – ' + dateLabel(last);
+  }
+
+  openDialog('Postpone by',
+    field('Interval', '<input id="postpone-value" name="interval" placeholder="e.g. 2 weeks" maxlength="20" autocomplete="off" autofocus>') +
+    '<div class="postpone-options">' + postponeOptions.map(value =>
+      '<button type="button" data-interval="' + value + '"><span>' + value + '</span><span class="hint">' +
+      escape(preview(value)) + '</span></button>').join('') +
+    '</div><p class="hint" id="postpone-preview" aria-live="polite" hidden></p>',
+    async form => {
+      const input = form.elements.interval;
+      if (!postponeInterval(input.value)) {
+        input.setCustomValidity('Enter an interval such as 2 days or 3 weeks.');
+        input.reportValidity();
+        return;
+      }
+      await postponeTasks(tasks, input.value);
+      $('dialog').close();
+    }, 'Postpone');
+  const input = $('postpone-value');
+  const form = input.form;
+  const choices = [...form.querySelectorAll('[data-interval]')];
+  input.addEventListener('input', () => {
+    input.setCustomValidity('');
+    const query = input.value.trim().toLowerCase();
+    for (const choice of choices) choice.hidden = !choice.dataset.interval.startsWith(query);
+    const custom = $('postpone-preview');
+    custom.textContent = preview(query);
+    custom.hidden = !custom.textContent || choices.some(choice => choice.dataset.interval === query);
+  });
+  for (const choice of choices) choice.onclick = () => {
+    input.value = choice.dataset.interval;
+    input.setCustomValidity('');
+    form.requestSubmit();
+  };
+}
+
+function openPostpone(oneDay = false) {
+  if (busy) return;
+  const tasks = tasksToPostpone();
+  if (!tasks.length) {
+    notice('Select an active task with a due date.');
+    return;
+  }
+  if (oneDay) run(() => postponeTasks(tasks, '1 day'));
+  else postponeDialog(tasks);
+}
+
+function listDialog(list) {
+  openDialog(list ? 'Edit list' : 'New list',
+    field('Name', '<input name="name" required maxlength="240" value="' + escape(list?.name) + '">') +
+    field('Colour', '<select name="color">' + options(colors.map(color =>
+      [color, color[0].toUpperCase() + color.slice(1)]), list?.color ?? 'slate') + '</select>'),
+    async form => {
+      const saved = await api('lists' + (list ? '/' + list.id : ''), list ? 'PATCH' : 'POST', formValues(form));
+      view = 'list:' + saved.id;
+      status = 'active';
+      $('dialog').close();
+      closeMenu();
+    }, list ? 'Save changes' : 'Create list', list && (async () => {
+      if (!confirm('Delete this list and move its tasks to Inbox?')) return;
+      await api('lists/' + list.id, 'DELETE');
+      view = 'list:inbox';
+      $('dialog').close();
+    }));
+}
+
+function filterDialog(filter) {
+  const chosen = filter?.dateType ?? dateType;
+  openDialog(filter ? 'Edit smart list' : 'New smart list',
+    field('Name', '<input name="name" required maxlength="240" value="' + escape(filter?.name) + '">') +
+    field('Search text', '<input name="query" maxlength="240" value="' + escape(filter?.query ?? $('search').value) + '">') +
+    field('List', '<select name="listId">' + listOptions(filter?.listId ?? currentList()?.id ?? '', true) + '</select>') +
+    field('Due date', '<select name="dateType" id="smart-date-type">' + dateSelection(chosen) + '</select>') +
+    '<div id="smart-date"' + (absoluteFilters.includes(chosen) ? '' : ' hidden') + '>' +
+    field('Date', '<input type="date" name="date" value="' + escape(filter?.date ?? filterDate) + '">') + '</div>' +
+    '<div class="field-row">' +
+    field('Status', '<select name="status">' + options([['active','Active'],['done','Completed'],['all','All']], filter?.status ?? status) + '</select>') +
+    field('Priority', '<select name="priority">' + options([['','Any'],['0','None'],['1','High'],['2','Medium'],['3','Low']], filter?.priority ?? '') + '</select>') +
+    '</div>',
+    async form => {
+      const saved = await api('filters' + (filter ? '/' + filter.id : ''), filter ? 'PATCH' : 'POST', formValues(form));
+      view = 'filter:' + saved.id;
+      status = saved.status;
+      dateType = 'any';
+      filterDate = '';
+      $('search').value = '';
+      $('dialog').close();
+      closeMenu();
+    }, filter ? 'Save changes' : 'Create smart list', filter && (async () => {
+      if (!confirm('Delete this smart list?')) return;
+      await api('filters/' + filter.id, 'DELETE');
+      view = 'all';
+      status = 'active';
+      $('dialog').close();
+    }));
+  $('smart-date-type').onchange = event => { $('smart-date').hidden = !absoluteFilters.includes(event.target.value); };
+}
+
+$('import').onclick = () => openDialog('Import from Remember The Milk',
+  '<p class="hint">Choose the JSON file from RTM Account settings → Export → Download Export.</p>' +
+  field('RTM export', '<input type="file" required name="export" accept=".json,application/json">') +
+  '<p id="import-report" class="hint" role="status" hidden></p>',
+  async form => {
+    const file = formValues(form).export;
+    const status = $('import-report');
+    const submit = form.querySelector('button.primary');
+    status.textContent = 'Importing tasks…';
+    status.hidden = false;
+    submit.disabled = true;
+    let report;
+    try {
+      report = await api('import/rtm', 'POST', file);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    } finally {
+      submit.disabled = false;
+    }
+    const duplicates = report.skipped - report.completed - report.trashed - report.archived - report.inactiveParent;
+    $('import-report').textContent = [
+      'Imported ' + report.tasks + ' task(s), ' + report.lists + ' list(s) and ' + report.filters + ' smart list(s).',
+      report.completed ? 'Skipped ' + report.completed + ' completed task(s).' : '',
+      report.trashed ? 'Skipped ' + report.trashed + ' trashed or deleted task(s).' : '',
+      report.archived ? 'Skipped ' + report.archived + ' task(s) in archived or deleted lists.' : '',
+      report.inactiveParent ? 'Skipped ' + report.inactiveParent + ' subtask(s) under excluded parents.' : '',
+      duplicates ? 'Skipped ' + duplicates + ' previously imported or duplicate task(s).' : '',
+      report.restoredUrls ? 'Restored URLs on ' + report.restoredUrls + ' previously imported task(s).' : '',
+      report.repairedRepeats ? 'Restored repeats on ' + report.repairedRepeats + ' previously imported task(s).' : '',
+      ...report.warnings
+    ].filter(Boolean).join('\n');
+    $('import-report').hidden = false;
+  }, 'Import tasks');
+
+$('menu').onclick = () => {
+  const open = $('sidebar').classList.toggle('open');
+  $('menu').setAttribute('aria-expanded', String(open));
+};
+$('empty-lists').onclick = () => { showEmptyLists = !showEmptyLists; renderNav(); };
+$('postpone-selection').onclick = () => openPostpone();
+$('complete-selection').onclick = () => changeSelection({ completed: true });
+$('reopen-selection').onclick = () => changeSelection({ completed: false });
+$('clear-selection').onclick = () => { checkedTasks.clear(); renderTasks(); };
+$('selection-priority').onchange = event => {
+  if (event.target.value !== '') changeSelection({ priority: Number(event.target.value) });
+  event.target.value = '';
+};
+$('new-list').onclick = () => listDialog();
+$('new-filter').onclick = () => filterDialog();
+$('edit-view').onclick = () => currentFilter() ? filterDialog(currentFilter()) : listDialog(currentList());
+bindSmartAdd($('quick-title'));
+function showQuickUrl(show) {
+  $('quick-url-field').hidden = !show;
+  $('quick-url').disabled = !show;
+  $('quick-url-toggle').setAttribute('aria-expanded', String(show));
+}
+$('quick-url-toggle').onclick = () => {
+  const show = $('quick-url-field').hidden;
+  showQuickUrl(show);
+  if (show) $('quick-url').focus();
+};
+$('focus-add').onclick = () => $('quick-title').focus();
+$('search').oninput = renderTasks;
+const grouping = $('group-by');
+try { grouping.value = localStorage.getItem('localtodo.taskGrouping') === 'list' ? 'list' : 'date'; }
+catch { /* Use the default grouping when browser storage is unavailable. */ }
+grouping.onchange = () => {
+  try { localStorage.setItem('localtodo.taskGrouping', grouping.value); }
+  catch { /* The selection still applies until the page is reloaded. */ }
+  renderTasks();
+};
+$('date-filter').onchange = event => { dateType = event.target.value; render(false); };
+$('filter-date').onchange = event => { filterDate = event.target.value; renderTasks(); };
+$('quick').onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    const payload = quickAdd($('quick-title').value, base(), state.lists);
+    const url = $('quick-url');
+    if (!url.disabled && url.value.trim()) payload.url = url.value.trim();
+    if (!payload.due && view === 'today') payload.due = base();
+    if (!payload.due && view === 'tomorrow') payload.due = shift(base(), 1);
+    payload.listId ||= currentList()?.id || currentFilter()?.listId || 'inbox';
+    await api('tasks', 'POST', payload);
+    $('quick-title').value = '';
+    url.value = '';
+    showQuickUrl(false);
+    $('quick-title').focus();
+    notice('Task added.');
+  }, false);
+};
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.view) showView(button.dataset.view);
+  if (button.dataset.status) {
+    status = button.dataset.status;
+    render(false);
+  }
+  if (button.dataset.open) {
+    selected = button.dataset.open;
+    renderTasks();
+    renderDetails();
+    $('close-detail')?.focus();
+  }
+});
+document.addEventListener('change', event => {
+  const { selectTask, toggle } = event.target.dataset;
+  if (selectTask) {
+    const checkbox = event.target;
+    if (checkbox.checked) checkedTasks.add(selectTask);
+    else checkedTasks.delete(selectTask);
+    checkbox.closest('.task-row').classList.toggle('checked', checkbox.checked);
+    renderSelection();
+    return;
+  }
+  if (!toggle) return;
+  const completed = event.target.checked;
+  event.target.checked = !completed;
+  run(async () => {
+    await api('tasks/' + toggle, 'PATCH', { completed });
+    notice(completed ? 'Task completed.' : 'Task reopened.');
+  });
+});
+document.addEventListener('keydown', event => {
+  if ($('dialog').open) return;
+  if (event.key === 'Escape') {
+    if (checkedTasks.size) { checkedTasks.clear(); renderTasks(); }
+    else if (selected) closeDetail();
+    else closeMenu();
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey || event.target.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
+  if (!event.repeat && event.key.toLowerCase() === 'p' && (checkedTasks.size || selected)) {
+    event.preventDefault();
+    openPostpone(event.shiftKey);
+    return;
+  }
+  if (checkedTasks.size && (event.key.toLowerCase() === 'c' || /^[1-4]$/.test(event.key))) {
+    event.preventDefault();
+    if (event.key.toLowerCase() === 'c') changeSelection({ completed: true });
+    else changeSelection({ priority: event.key === '4' ? 0 : Number(event.key) });
+    return;
+  }
+  if (event.key === '/' || ['n', 't'].includes(event.key.toLowerCase())) {
+    event.preventDefault();
+    $(event.key === '/' ? 'search' : 'quick-title').focus();
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !busy) refresh(false).catch(error => notice(error.message));
+});
+render();
+refresh().catch(error => notice(error.message));

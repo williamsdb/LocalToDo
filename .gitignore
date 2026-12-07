@@ -1,0 +1,22 @@
+# Local task data, backups, and RTM exports
+/data/
+/backups/
+/exports/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+[Rr]ememberthemilk_export*.json
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+
+# Dependencies and local tooling
+node_modules/
+*.log
+.DS_Store
