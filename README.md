@@ -86,3 +86,8 @@ curl --fail-with-body https://todo.example.com/api/tasks \
 The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `url`, `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
 
 Run the model and migration regression tests with `npm test`.
+
+
+## Release version
+
+Update `version` in `package.json` for each release, or use `npm version patch --no-git-tag-version` for a patch release. The server shows the version below the app name and adds it to the stylesheet, script, and icon URLs. After restarting the service, reload an open tab normally and check the displayed version.

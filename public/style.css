@@ -11,6 +11,8 @@ input,select,textarea{width:100%;min-width:0;border:1px solid var(--line);border
 textarea{resize:vertical}
 .top{display:grid;grid-template-columns:220px minmax(0,520px) 1fr;align-items:center;gap:24px;min-height:var(--header);padding:10px 26px;background:white;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:-.04em;font-size:1.3rem}
+.brand-name{line-height:1.1}
+.brand-version{display:block;margin-top:3px;color:var(--sub);font-size:.75rem;font-weight:600;letter-spacing:0}
 .search{display:flex;align-items:center;gap:9px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:#f8fafd;color:var(--sub)}
 .search span{font-size:1.45rem;line-height:1}
 .search input{background:transparent;border:0;padding:8px 0}

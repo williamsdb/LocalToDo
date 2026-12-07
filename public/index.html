@@ -5,16 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#eff5fb">
   <title>LocalToDo</title>
-  <link rel="icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png?v=__APP_VERSION__">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=__APP_VERSION__">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=__APP_VERSION__">
+  <link rel="mask-icon" href="/safari-pinned-tab.svg?v=__APP_VERSION__" color="#205faa">
+  <link rel="stylesheet" href="/style.css?v=__APP_VERSION__">
+  <script type="module" src="/app.js?v=__APP_VERSION__"></script>
 </head>
 <body>
   <header class="top">
     <div class="brand">
       <button class="icon mobile-menu" id="menu" aria-label="Show navigation" aria-expanded="false" aria-controls="sidebar">☰</button>
-      <img src="/icon.svg" alt="" width="34" height="34">
-      <span>LocalToDo</span>
+      <img src="/icon.svg?v=__APP_VERSION__" alt="" width="34" height="34">
+      <span class="brand-name">LocalToDo <span class="brand-version">v__APP_VERSION__</span></span>
     </div>
     <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks"><kbd>/</kbd></label>
     <button class="quiet import" id="import">Import<span> from RTM</span></button>

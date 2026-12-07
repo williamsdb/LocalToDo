@@ -8,6 +8,7 @@ import { blank, check, colors, complete, descendants, id, label, makeFilter, upd
 import { postponedDue, postponeInterval, today } from './public/dates.js';
 import { importRTM } from './importer.js';
 
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const env = process.env;
 const host = env.HOST || '127.0.0.1';
 const port = Number(env.PORT || 3000);
@@ -43,10 +44,15 @@ const assets = new Map(Object.entries({
   '/task-url.js': ['task-url.js', 'text/javascript; charset=utf-8'],
   '/dates.js': ['dates.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
-  '/icon.svg': ['icon.svg', 'image/svg+xml']
-}).map(([path, [file, mime]]) => [path, {
-  mime, body: readFileSync(new URL('./public/' + file, import.meta.url))
-}]));
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/favicon.png': ['favicon.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'],
+  '/safari-pinned-tab.svg': ['safari-pinned-tab.svg', 'image/svg+xml']
+}).map(([path, [file, mime]]) => {
+  const bytes = readFileSync(new URL('./public/' + file, import.meta.url));
+  const body = path === '/' ? bytes.toString('utf8').replaceAll('__APP_VERSION__', () => version) : bytes;
+  return [path, { mime, body }];
+}));
 
 async function jsonBody(request, limit) {
   check(/^application\/json(?:\s*;|$)/i.test(request.headers['content-type'] ?? ''), 'Send JSON.', 415);
