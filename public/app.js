@@ -195,14 +195,101 @@ function taskRow(task, byId) {
   const list = listById(task.listId);
   const trail = [list?.name, parent?.title, ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
   const priority = [1, 2, 3].includes(task.priority) ? task.priority : null;
-  return '<div class="task-row' + (selected === task.id ? ' selected' : '') + (checkedTasks.has(task.id) ? ' checked' : '') + (task.completedAt ? ' done' : '') + '"' +
+  return '<div class="task-swipe" data-task-id="' + escape(task.id) + '">' +
+    '<div class="swipe-label" aria-hidden="true"><span class="swipe-complete">✓ Complete</span><span class="swipe-postpone">◷ Postpone</span></div>' +
+    '<div class="task-row' + (selected === task.id ? ' selected' : '') + (checkedTasks.has(task.id) ? ' checked' : '') + (task.completedAt ? ' done' : '') + '"' +
     (priority ? ' data-priority="' + priority + '" title="Priority ' + priority + '"' : '') + '>' +
     selectionCheckbox(task) + '<button class="task-open" data-open="' + escape(task.id) + '"><span><span class="task-name">' +
     escape(task.title) + '</span><span class="task-list-name">' + escape(trail) + '</span>' +
     (priority ? '<span class="visually-hidden">Priority ' + priority + '</span>' : '') + '</span>' +
     '<span class="task-meta' + (!task.completedAt && task.due && task.due < base() ? ' overdue' : '') + '">' +
     (task.recurrence ? '<span aria-label="Repeats" title="Repeats">↻</span> ' : '') +
-    (task.due ? escape(dateLabel(task.due)) : '') + '</span></button></div>';
+    (task.due ? escape(dateLabel(task.due)) : '') + '</span></button></div></div>';
+}
+
+function bindTaskSwipes(container) {
+  let gesture;
+  let ignoreClickUntil = 0;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function reset(row) {
+    delete row.dataset.swipe;
+    row.classList.remove('swipe-dragging', 'swipe-ready');
+    row.style.removeProperty('--swipe-x');
+  }
+
+  container.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' || !event.isPrimary || busy || $('dialog').open) return;
+    const row = event.target.closest('.task-swipe');
+    if (!row || event.target.closest('.toggle')) return;
+    const task = state.tasks.find(item => item.id === row.dataset.taskId);
+    if (!task || task.completedAt) return;
+    ignoreClickUntil = 0;
+    const width = row.clientWidth;
+    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, row, task, width,
+      threshold: Math.min(108, Math.max(60, width * 0.23)), distance: 0, dragging: false };
+  });
+
+  container.addEventListener('pointermove', event => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { row, task, threshold } = gesture;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.dragging) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        gesture = null;
+        return;
+      }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+      gesture.dragging = true;
+      row.classList.add('swipe-dragging');
+    }
+    gesture.distance = dx < 0 && !task.due ? 0 : dx;
+    const offset = Math.sign(gesture.distance) * Math.min(Math.abs(gesture.distance), threshold + 36);
+    if (offset) row.dataset.swipe = offset > 0 ? 'complete' : 'postpone';
+    else delete row.dataset.swipe;
+    row.classList.toggle('swipe-ready', Math.abs(gesture.distance) >= threshold);
+    row.style.setProperty('--swipe-x', offset + 'px');
+  });
+
+  function finish(event) {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const { row, task, width, threshold, distance, dragging } = gesture;
+    gesture = null;
+    if (!dragging) return;
+    ignoreClickUntil = performance.now() + 400;
+    row.classList.remove('swipe-dragging');
+    if (event.type !== 'pointerup' || Math.abs(distance) < threshold || busy || !row.isConnected) {
+      reset(row);
+      return;
+    }
+    const current = state.tasks.find(item => item.id === task.id);
+    if (!current || current.completedAt || (distance < 0 && !current.due)) {
+      reset(row);
+      return;
+    }
+    if (distance < 0) {
+      reset(row);
+      postponeDialog([current]);
+      return;
+    }
+    row.style.setProperty('--swipe-x', width + 'px');
+    run(async () => {
+      if (!reducedMotion.matches) await new Promise(resolve => setTimeout(resolve, 180));
+      await api('tasks/' + task.id, 'PATCH', { completed: true });
+      checkedTasks.delete(task.id);
+      notice('Task completed.');
+    }).finally(() => reset(row));
+  }
+
+  container.addEventListener('pointerup', finish);
+  container.addEventListener('pointercancel', finish);
+  container.addEventListener('click', event => {
+    if (event.detail && performance.now() < ignoreClickUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 }
 
 function dueDateGroups(tasks, now) {
@@ -701,6 +788,7 @@ $('quick-url-toggle').onclick = () => {
   if (show) $('quick-url').focus();
 };
 $('focus-add').onclick = () => $('quick-title').focus();
+bindTaskSwipes($('task-list'));
 $('search').oninput = renderTasks;
 const grouping = $('group-by');
 try { grouping.value = localStorage.getItem('localtodo.taskGrouping') === 'list' ? 'list' : 'date'; }
