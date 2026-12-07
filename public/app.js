@@ -216,17 +216,18 @@ function changeSelection(change) {
   });
 }
 
-function taskRow(task, byId) {
+function taskRow(task, byId, groupedByList) {
   const parent = byId.get(task.parentId);
   const list = listById(task.listId);
-  const trail = [list?.name, parent?.title, ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
+  const trail = [groupedByList ? null : list?.name, parent?.title, ...(task.tags ?? []).map(tag => '#' + tag)]
+    .filter(Boolean).join(' · ');
   const priority = [1, 2, 3].includes(task.priority) ? task.priority : null;
   return '<div class="task-swipe" data-task-id="' + escape(task.id) + '">' +
     '<div class="swipe-label" aria-hidden="true"><span class="swipe-complete">✓ Complete</span><span class="swipe-postpone">◷ Postpone</span></div>' +
     '<div class="task-row' + (selected === task.id ? ' selected' : '') + (checkedTasks.has(task.id) ? ' checked' : '') + (task.completedAt ? ' done' : '') + '"' +
     (priority ? ' data-priority="' + priority + '" title="Priority ' + priority + '"' : '') + '>' +
     selectionCheckbox(task) + '<button class="task-open" data-open="' + escape(task.id) + '"><span><span class="task-name">' +
-    escape(task.title) + '</span><span class="task-list-name">' + escape(trail) + '</span>' +
+    escape(task.title) + '</span>' + (trail ? '<span class="task-list-name">' + escape(trail) + '</span>' : '') +
     (priority ? '<span class="visually-hidden">Priority ' + priority + '</span>' : '') + '</span>' +
     '<span class="task-meta' + (!task.completedAt && task.due && task.due < base() ? ' overdue' : '') + '">' +
     (task.recurrence ? '<span aria-label="Repeats" title="Repeats">↻</span> ' : '') +
@@ -347,10 +348,11 @@ function renderTasks() {
   visible.sort((a, b) => Number(!!a.completedAt) - Number(!!b.completedAt) ||
     (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.priority || 4) - (b.priority || 4) ||
     a.title.localeCompare(b.title));
-  const groups = $('group-by').value === 'list' ? listGroups(visible) : dueDateGroups(visible, base());
+  const groupedByList = $('group-by').value === 'list';
+  const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base());
   const html = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) =>
     '<section class="group"><h2>' + escape(name) + '</h2><div class="rows">' +
-    tasks.map(task => taskRow(task, byId)).join('') + '</div></section>').join('');
+    tasks.map(task => taskRow(task, byId, groupedByList)).join('') + '</div></section>').join('');
   $('task-list').innerHTML = html || '<div class="empty"><strong>No tasks here</strong><p>' +
     (view === 'all' && status === 'active' && dateType === 'any' && !$('search').value
       ? 'Add a task to get started.' : 'Tasks matching this view will appear here.') + '</p></div>';
