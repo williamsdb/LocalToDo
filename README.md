@@ -1,6 +1,7 @@
 # LocalToDo
 
 LocalToDo is a single-user, self-hosted task manager for desktop and mobile browsers. All browsers use the same server-side SQLite database.
+![](https://www.spokenlikeageek.com/wp-content/uploads/2026/12/SCR-20261207-hpbo-scaled.png)
 
 ## Run locally
 
@@ -30,15 +31,15 @@ Run `npm start` as a persistent service on your host, or build the included Dock
 
 Set these environment variables in your service or container configuration:
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `APP_PASSWORD` | Unset | Browser password. Required when binding beyond loopback. Set it behind a reverse proxy too. |
-| `APP_USER` | `localtodo` | Browser username. |
-| `API_TOKEN` | Unset | Optional separate bearer token for creating tasks. |
-| `APP_TIME_ZONE` | `Europe/London` | IANA time zone for relative dates and completion-based repeats. |
-| `DATA_DIR` | `data/` in the project | Persistent writable directory for SQLite. |
-| `HOST` | `127.0.0.1` | Bind address. The Docker image defaults to `0.0.0.0`. |
-| `PORT` | `3000` | HTTP port. |
+| Variable        | Default                | Purpose                                                                                     |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------------- |
+| `APP_PASSWORD`  | Unset                  | Browser password. Required when binding beyond loopback. Set it behind a reverse proxy too. |
+| `APP_USER`      | `localtodo`            | Browser username.                                                                           |
+| `API_TOKEN`     | Unset                  | Optional separate bearer token for creating tasks.                                          |
+| `APP_TIME_ZONE` | `Europe/London`        | IANA time zone for relative dates and completion-based repeats.                             |
+| `DATA_DIR`      | `data/` in the project | Persistent writable directory for SQLite.                                                   |
+| `HOST`          | `127.0.0.1`            | Bind address. The Docker image defaults to `0.0.0.0`.                                       |
+| `PORT`          | `3000`                 | HTTP port.                                                                                  |
 
 Example for an HTTPS proxy running on the same host, with `APP_PASSWORD` and optional `API_TOKEN` already exported in your shell:
 

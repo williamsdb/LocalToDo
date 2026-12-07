@@ -24,6 +24,10 @@ const checkedTasks = new Set();
 let showEmptyLists = false;
 let noticeTimer;
 let busy = false;
+let stateTag;
+let lastRenderedDay;
+let remoteRefresh;
+let detailsRefreshPending = false;
 const base = () => today(state.zone);
 const listById = id => state.lists.find(list => list.id === id);
 const currentFilter = () => state.filters.find(filter => view === 'filter:' + filter.id);
@@ -49,14 +53,47 @@ function notice(message) {
   noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 4500);
 }
 
-async function refresh(full = true) {
-  state = await api('state');
-  render(full);
+async function refresh(full, signal) {
+  const response = await fetch('/api/state', {
+    cache: 'no-store', signal, headers: stateTag ? { 'If-None-Match': stateTag } : {}
+  });
+  if (signal?.aborted) return;
+  if (response.status === 304) {
+    if (full || base() !== lastRenderedDay) render(full);
+    if (detailsRefreshPending && canRefreshDetails()) renderDetails();
+    return;
+  }
+  const next = await response.json();
+  if (!response.ok) throw new Error(next.error ?? 'Could not refresh tasks.');
+  if (signal?.aborted) return;
+  state = next;
+  stateTag = response.headers.get('ETag');
+  if ((view.startsWith('list:') && !currentList()) || (view.startsWith('filter:') && !currentFilter())) {
+    view = 'all';
+    status = 'active';
+    checkedTasks.clear();
+  }
+  const refreshDetails = full || (signal && canRefreshDetails());
+  detailsRefreshPending = !!selected && !refreshDetails;
+  render(refreshDetails);
+}
+
+function refreshRemote(reportError = false) {
+  if (busy || remoteRefresh) return;
+  const controller = new AbortController();
+  remoteRefresh = controller;
+  refresh(false, controller.signal).catch(error => {
+    if (reportError && !controller.signal.aborted) notice(error.message);
+  }).finally(() => {
+    if (remoteRefresh === controller) remoteRefresh = null;
+  });
 }
 
 async function run(action, full = true) {
   if (busy) return;
   busy = true;
+  remoteRefresh?.abort();
+  remoteRefresh = null;
   document.body.setAttribute('aria-busy', 'true');
   try {
     await action();
@@ -207,6 +244,7 @@ function renderTasks() {
 }
 
 function render(full = true) {
+  lastRenderedDay = base();
   renderNav();
   const list = currentList();
   const filter = currentFilter();
@@ -324,6 +362,7 @@ function field(label, control) {
 }
 
 function renderDetails() {
+  detailsRefreshPending = false;
   const panel = $('details');
   const task = state.tasks.find(item => item.id === selected);
   panel.hidden = !task;
@@ -379,6 +418,8 @@ function renderDetails() {
   }
   for (const control of [mode, unit, weekday]) control.addEventListener('change', repeatFields);
   repeatFields();
+  const initial = formValues(edit);
+  edit.dataset.initialValues = JSON.stringify(initial);
   $('close-detail').onclick = closeDetail;
   $('edit-task').onsubmit = event => {
     event.preventDefault();
@@ -394,8 +435,15 @@ function renderDetails() {
         else payload.recurrence.weekStart = repeat?.weekStart ?? 1;
       }
     }
+    // Save only fields edited in this pane, so a stale draft cannot undo an unrelated device change.
+    for (const key of ['title', 'due', 'listId', 'notes', 'priority', 'tags']) {
+      if (values[key] === initial[key]) delete payload[key];
+    }
+    if (['mode', 'unit', 'interval', 'weekday', 'ordinal'].every(key => values[key] === initial[key])) {
+      delete payload.recurrence;
+    }
     run(async () => {
-      await api('tasks/' + task.id, 'PATCH', payload);
+      if (Object.keys(payload).length) await api('tasks/' + task.id, 'PATCH', payload);
       notice('Task saved.');
     });
   };
@@ -426,6 +474,14 @@ function closeDetail() {
 
 function formValues(form) { return Object.fromEntries(new FormData(form)); }
 
+function canRefreshDetails() {
+  const edit = $('edit-task');
+  if (!selected) return false;
+  if (!edit || !state.tasks.some(task => task.id === selected)) return true;
+  return !$('details').contains(document.activeElement) && !$('subtask-title')?.value &&
+    edit.dataset.initialValues === JSON.stringify(formValues(edit));
+}
+
 function closeMenu() {
   $('sidebar').classList.remove('open');
   $('menu').setAttribute('aria-expanded', 'false');
@@ -441,6 +497,7 @@ function showView(key) {
   selected = null;
   closeMenu();
   render();
+  refreshRemote(true);
 }
 
 function openDialog(title, body, save, submitText = 'Save', remove) {
@@ -731,7 +788,8 @@ document.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !busy) refresh(false).catch(error => notice(error.message));
+  if (!document.hidden) refreshRemote();
 });
+setInterval(() => { if (!document.hidden) refreshRemote(); }, 15_000);
 render();
-refresh().catch(error => notice(error.message));
+refreshRemote(true);

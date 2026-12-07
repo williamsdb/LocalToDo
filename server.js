@@ -195,7 +195,14 @@ const server = createServer(async (request, response) => {
       return response.end(method === 'HEAD' ? undefined : asset.body);
     }
     if (method === 'GET' && path === '/api/state') {
-      const { tasks, lists, filters } = readState();
+      const row = read.get();
+      const etag = '"' + createHash('sha256').update(zone).update('\0').update(row?.data ?? '').digest('hex') + '"';
+      response.setHeader('ETag', etag);
+      if (request.headers['if-none-match'] === etag) {
+        response.writeHead(304);
+        return response.end();
+      }
+      const { tasks, lists, filters } = row ? JSON.parse(row.data) : blank();
       return send(200, { tasks: tasks.map(publicTask), lists, filters, zone });
     }
     check(path.startsWith('/api/') && ['POST', 'PATCH', 'DELETE'].includes(method), 'Endpoint does not exist.', 404);
