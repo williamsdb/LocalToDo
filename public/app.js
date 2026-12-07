@@ -1,5 +1,5 @@
 import { sortLists } from './list-order.js';
-import { dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today } from './dates.js';
+import { dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
 import { openableTaskUrl, taskUrlLimit } from './task-url.js';
 
 const $ = id => document.getElementById(id);
@@ -14,6 +14,7 @@ const views = [
 ];
 const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
 const absoluteFilters = ['before', 'after', 'on'];
+const preferencesKey = 'localtodo.viewPreferences';
 let state = { tasks: [], lists: [], filters: [], zone: 'Europe/London' };
 let view = 'all';
 let status = 'active';
@@ -36,6 +37,31 @@ const listOptions = (selected, all = false) => options([
   ...(all ? [['', 'Any list']] : []), ...state.lists.map(list => [list.id, list.name])
 ], selected);
 const dateSelection = selected => options(Object.entries(dateOptions), selected);
+
+function restorePreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey)) ?? {};
+    if (views.some(([key]) => key === saved.view) || /^(?:list|filter):[\w-]+$/.test(saved.view ?? '')) {
+      view = saved.view;
+    }
+    if (['active', 'done', 'all'].includes(saved.status)) status = saved.status;
+    if (Object.hasOwn(dateOptions, saved.dateType)) dateType = saved.dateType;
+    if (validDate(saved.filterDate)) filterDate = saved.filterDate;
+    showEmptyLists = saved.showEmptyLists === true;
+    if (typeof saved.search === 'string') $('search').value = saved.search;
+    const grouping = saved.grouping ?? localStorage.getItem('localtodo.taskGrouping');
+    $('group-by').value = grouping === 'list' ? 'list' : 'date';
+  } catch { /* Keep defaults when browser storage cannot be read. */ }
+}
+
+function savePreferences() {
+  try {
+    localStorage.setItem(preferencesKey, JSON.stringify({
+      view, status, dateType, filterDate, showEmptyLists,
+      grouping: $('group-by').value, search: $('search').value
+    }));
+  } catch { /* Preferences still apply for this open page. */ }
+}
 
 async function api(path, method = 'GET', body) {
   const response = await fetch('/api/' + path, method === 'GET' ? {} : {
@@ -582,6 +608,7 @@ function showView(key) {
   filterDate = '';
   $('search').value = '';
   selected = null;
+  savePreferences();
   closeMenu();
   render();
   refreshRemote(true);
@@ -697,12 +724,14 @@ function listDialog(list) {
       const saved = await api('lists' + (list ? '/' + list.id : ''), list ? 'PATCH' : 'POST', formValues(form));
       view = 'list:' + saved.id;
       status = 'active';
+      savePreferences();
       $('dialog').close();
       closeMenu();
     }, list ? 'Save changes' : 'Create list', list && (async () => {
       if (!confirm('Delete this list and move its tasks to Inbox?')) return;
       await api('lists/' + list.id, 'DELETE');
       view = 'list:inbox';
+      savePreferences();
       $('dialog').close();
     }));
 }
@@ -727,6 +756,7 @@ function filterDialog(filter) {
       dateType = 'any';
       filterDate = '';
       $('search').value = '';
+      savePreferences();
       $('dialog').close();
       closeMenu();
     }, filter ? 'Save changes' : 'Create smart list', filter && (async () => {
@@ -734,6 +764,7 @@ function filterDialog(filter) {
       await api('filters/' + filter.id, 'DELETE');
       view = 'all';
       status = 'active';
+      savePreferences();
       $('dialog').close();
     }));
   $('smart-date-type').onchange = event => { $('smart-date').hidden = !absoluteFilters.includes(event.target.value); };
@@ -778,7 +809,11 @@ $('menu').onclick = () => {
   const open = $('sidebar').classList.toggle('open');
   $('menu').setAttribute('aria-expanded', String(open));
 };
-$('empty-lists').onclick = () => { showEmptyLists = !showEmptyLists; renderNav(); };
+$('empty-lists').onclick = () => {
+  showEmptyLists = !showEmptyLists;
+  savePreferences();
+  renderNav();
+};
 $('postpone-selection').onclick = () => openPostpone();
 $('complete-selection').onclick = () => changeSelection({ completed: true });
 $('reopen-selection').onclick = () => changeSelection({ completed: false });
@@ -803,17 +838,20 @@ $('quick-url-toggle').onclick = () => {
 };
 $('focus-add').onclick = () => $('quick-title').focus();
 bindTaskSwipes($('task-list'));
-$('search').oninput = renderTasks;
-const grouping = $('group-by');
-try { grouping.value = localStorage.getItem('localtodo.taskGrouping') === 'list' ? 'list' : 'date'; }
-catch { /* Use the default grouping when browser storage is unavailable. */ }
-grouping.onchange = () => {
-  try { localStorage.setItem('localtodo.taskGrouping', grouping.value); }
-  catch { /* The selection still applies until the page is reloaded. */ }
+$('search').oninput = $('group-by').onchange = () => {
+  savePreferences();
   renderTasks();
 };
-$('date-filter').onchange = event => { dateType = event.target.value; render(false); };
-$('filter-date').onchange = event => { filterDate = event.target.value; renderTasks(); };
+$('date-filter').onchange = event => {
+  dateType = event.target.value;
+  savePreferences();
+  render(false);
+};
+$('filter-date').onchange = event => {
+  filterDate = event.target.value;
+  savePreferences();
+  renderTasks();
+};
 $('quick').onsubmit = event => {
   event.preventDefault();
   run(async () => {
@@ -837,6 +875,7 @@ document.addEventListener('click', event => {
   if (button.dataset.view) showView(button.dataset.view);
   if (button.dataset.status) {
     status = button.dataset.status;
+    savePreferences();
     render(false);
   }
   if (button.dataset.open) {
@@ -893,5 +932,6 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshRemote();
 });
 setInterval(() => { if (!document.hidden) refreshRemote(); }, 15_000);
+restorePreferences();
 render();
 refreshRemote(true);
