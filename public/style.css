@@ -158,7 +158,8 @@ dialog::backdrop{background:var(--backdrop)}
 .smart-suggestions span{color:var(--sub);font-size:.875rem;flex:none}
 
 .task-row.checked{background:var(--active)}
-.empty-lists{font-size:.875rem;margin:8px 0 0 8px}
+.list-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 8px}
+.list-actions .quiet{font-size:.875rem;padding:5px 8px}
 .selection-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:9px;font-size:.875rem}
 .selection-tools label{display:flex;align-items:center;gap:5px}
 .selection-tools select{width:auto;padding:6px}

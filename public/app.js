@@ -182,6 +182,7 @@ function navItem(key, name, icon, count) {
 function renderNav() {
   $('views').innerHTML = views.map(([key, name, icon]) => navItem(key, name, icon, visibleTasks(key, 'active').length)).join('');
   const occupied = new Set(state.tasks.map(task => task.listId));
+  $('manage-lists').hidden = !state.lists.some(list => list.id !== 'inbox');
   const emptyControl = $('empty-lists');
   emptyControl.hidden = state.lists.every(list => occupied.has(list.id));
   emptyControl.textContent = showEmptyLists ? 'Hide empty lists' : 'Show empty lists';
@@ -664,7 +665,8 @@ function openDialog(title, body, save, submitText = 'Save', remove) {
     run(() => save(form));
   };
   if (remove) $('remove-view').onclick = () => run(remove);
-  dialog.showModal();
+  if (dialog.open) close.focus();
+  else dialog.showModal();
 }
 
 const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month'];
@@ -740,6 +742,19 @@ function openPostpone(oneDay = false) {
   else postponeDialog(tasks);
 }
 
+function manageLists() {
+  const lists = sortLists(state.lists).filter(list => list.id !== 'inbox');
+  openDialog('Manage lists',
+    field('List', '<select name="listId" required>' + options([
+      ['', 'Choose a list'], ...lists.map(list => [list.id, list.name])
+    ], '') + '</select>'),
+    form => {
+      const list = listById(formValues(form).listId);
+      if (!list) throw new Error('This list no longer exists.');
+      listDialog(list);
+    }, 'Edit list');
+}
+
 function listDialog(list) {
   openDialog(list ? 'Edit list' : 'New list',
     field('Name', '<input name="name" required maxlength="240" value="' + escape(list?.name) + '">') +
@@ -753,11 +768,15 @@ function listDialog(list) {
       $('dialog').close();
       closeMenu();
     }, list ? 'Save changes' : 'Create list', list && (async () => {
-      if (!confirm('Delete this list and move its tasks to Inbox?')) return;
+      const occupied = state.tasks.some(task => task.listId === list.id);
+      if (!confirm(occupied ? 'Delete this list and move its tasks to Inbox?' : 'Delete this empty list?')) return;
       await api('lists/' + list.id, 'DELETE');
-      view = 'list:inbox';
-      savePreferences();
+      if (currentList()?.id === list.id) {
+        view = 'list:inbox';
+        savePreferences();
+      }
       $('dialog').close();
+      notice('List deleted.');
     }));
 }
 
@@ -848,6 +867,7 @@ $('selection-priority').onchange = event => {
   event.target.value = '';
 };
 $('new-list').onclick = () => listDialog();
+$('manage-lists').onclick = manageLists;
 $('new-filter').onclick = () => filterDialog();
 $('edit-view').onclick = () => currentFilter() ? filterDialog(currentFilter()) : listDialog(currentList());
 bindSmartAdd($('quick-title'));
