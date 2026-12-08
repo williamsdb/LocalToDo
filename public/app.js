@@ -1,5 +1,5 @@
 import { sortLists } from './list-order.js';
-import { dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
+import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
 import { openableTaskUrl, taskUrlLimit } from './task-url.js';
 
 const $ = id => document.getElementById(id);
@@ -511,8 +511,9 @@ function renderDetails() {
     field('List', '<select name="listId"' + (task.parentId ? ' disabled' : '') + '>' + listOptions(task.listId) + '</select>') +
     '<div class="field-row">' +
     field('Due date', '<input name="due" placeholder="tod, tom or YYYY-MM-DD" value="' + escape(task.due) + '">') +
-    field('Priority', '<select name="priority">' + options([['0','None'],['1','High'],['2','Medium'],['3','Low']], String(task.priority)) + '</select>') +
+    field('Pick a date', '<input type="date" id="task-due-picker" value="' + escape(task.due) + '">') +
     '</div>' +
+    field('Priority', '<select name="priority">' + options([['0','None'],['1','High'],['2','Medium'],['3','Low']], String(task.priority)) + '</select>') +
     field('Repeat', '<select name="mode" id="repeat-mode">' + options([
       ['', 'Does not repeat'], ['every','Every (from due date)'], ['after','After completion']
     ], repeat?.mode ?? '') + '</select>') +
@@ -541,7 +542,10 @@ function renderDetails() {
     (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
     '</section>';
   const edit = $('edit-task');
-  const { mode, unit, weekday } = edit.elements;
+  const { mode, unit, weekday, due } = edit.elements;
+  const picker = $('task-due-picker');
+  due.addEventListener('input', () => { picker.value = dateInput(due.value, base()) ?? ''; });
+  picker.addEventListener('change', () => { due.value = picker.value; });
   function repeatFields() {
     $('repeat-fields').hidden = !mode.value;
     const weekdayPattern = mode.value === 'every' && ['week', 'month'].includes(unit.value);
