@@ -19,8 +19,21 @@
       <img src="/icon.svg?v=__APP_VERSION__" alt="" width="34" height="34">
       <span class="brand-name">LocalToDo <span class="brand-version">v__APP_VERSION__</span></span>
     </div>
-    <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks"><kbd>/</kbd></label>
-    <button class="quiet import" id="import">Import<span> from RTM</span></button>
+    <div class="search">
+      <span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks"><kbd>/</kbd>
+      <select id="search-scope" aria-label="Search scope">
+        <option value="all">All tasks</option>
+        <option value="view">Current view</option>
+      </select>
+    </div>
+    <div class="header-actions">
+      <select id="theme" aria-label="Appearance">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <button class="quiet import" id="import">Import<span> from RTM</span></button>
+    </div>
   </header>
   <div class="workspace">
     <aside class="sidebar" id="sidebar" aria-label="Task navigation">

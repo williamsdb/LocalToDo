@@ -15,9 +15,11 @@ const views = [
 const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
 const absoluteFilters = ['before', 'after', 'on'];
 const preferencesKey = 'localtodo.viewPreferences';
+const darkSystem = matchMedia('(prefers-color-scheme: dark)');
 let state = { tasks: [], lists: [], filters: [], zone: 'Europe/London' };
 let view = 'all';
 let status = 'active';
+let searchStatus = 'all';
 let dateType = 'any';
 let filterDate = '';
 let selected = null;
@@ -37,6 +39,14 @@ const listOptions = (selected, all = false) => options([
   ...(all ? [['', 'Any list']] : []), ...state.lists.map(list => [list.id, list.name])
 ], selected);
 const dateSelection = selected => options(Object.entries(dateOptions), selected);
+const globalSearch = () => $('search-scope').value === 'all' && !!$('search').value.trim();
+
+function applyTheme() {
+  const theme = $('theme').value;
+  const dark = theme === 'dark' || (theme === 'system' && darkSystem.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#192535' : '#eff5fb';
+}
 
 function restorePreferences() {
   try {
@@ -48,6 +58,9 @@ function restorePreferences() {
     if (Object.hasOwn(dateOptions, saved.dateType)) dateType = saved.dateType;
     if (validDate(saved.filterDate)) filterDate = saved.filterDate;
     showEmptyLists = saved.showEmptyLists === true;
+    if (['active', 'done', 'all'].includes(saved.searchStatus)) searchStatus = saved.searchStatus;
+    $('search-scope').value = saved.searchScope === 'view' ? 'view' : 'all';
+    if (['light', 'dark', 'system'].includes(saved.theme)) $('theme').value = saved.theme;
     if (typeof saved.search === 'string') $('search').value = saved.search;
     const grouping = saved.grouping ?? localStorage.getItem('localtodo.taskGrouping');
     $('group-by').value = grouping === 'list' ? 'list' : 'date';
@@ -58,7 +71,8 @@ function savePreferences() {
   try {
     localStorage.setItem(preferencesKey, JSON.stringify({
       view, status, dateType, filterDate, showEmptyLists,
-      grouping: $('group-by').value, search: $('search').value
+      grouping: $('group-by').value, search: $('search').value, searchStatus,
+      searchScope: $('search-scope').value, theme: $('theme').value
     }));
   } catch { /* Preferences still apply for this open page. */ }
 }
@@ -147,14 +161,16 @@ function visibleTasks(key, selectedStatus, withSearch = false) {
   const list = state.lists.find(item => key === 'list:' + item.id);
   const filter = state.filters.find(item => key === 'filter:' + item.id);
   const viewDate = views.some(item => item[0] === key) && key !== 'all' ? key : 'any';
+  const search = withSearch ? $('search').value : '';
+  const acrossViews = withSearch && globalSearch();
   return state.tasks.filter(task => fitsStatus(task, selectedStatus) &&
     (!list || task.listId === list.id) &&
     (!filter?.listId || task.listId === filter.listId) &&
     (!filter?.priority || String(task.priority) === filter.priority) &&
     (!filter?.query || fitsQuery(task, filter.query)) &&
     matchesDate(task.due, filter?.dateType ?? viewDate, now, filter?.date) &&
-    (!withSearch || (fitsQuery(task, $('search').value) &&
-      matchesDate(task.due, absoluteFilters.includes(dateType) && !filterDate ? 'any' : dateType, now, filterDate))));
+    (!withSearch || (fitsQuery(task, search) &&
+      (acrossViews || matchesDate(task.due, absoluteFilters.includes(dateType) && !filterDate ? 'any' : dateType, now, filterDate)))));
 }
 
 function navItem(key, name, icon, count) {
@@ -340,7 +356,7 @@ function listGroups(tasks) {
 
 function renderTasks() {
   const byId = new Map(state.tasks.map(task => [task.id, task]));
-  const visible = visibleTasks(view, status, true);
+  const visible = globalSearch() ? visibleTasks('all', searchStatus, true) : visibleTasks(view, status, true);
   const visibleIds = new Set(visible.map(task => task.id));
   for (const id of checkedTasks) if (!visibleIds.has(id)) checkedTasks.delete(id);
   renderSelection();
@@ -363,16 +379,18 @@ function render(full = true) {
   renderNav();
   const list = currentList();
   const filter = currentFilter();
-  $('heading').textContent = list?.name ?? filter?.name ?? views.find(item => item[0] === view)?.[1] ?? 'All tasks';
+  const searchingAll = globalSearch();
+  $('heading').textContent = searchingAll ? 'Search results' : list?.name ?? filter?.name ?? views.find(item => item[0] === view)?.[1] ?? 'All tasks';
   $('calendar-date').textContent = new Intl.DateTimeFormat(undefined, {
     timeZone: state.zone, weekday: 'long', day: 'numeric', month: 'long'
   }).format(new Date());
-  $('edit-view').hidden = !(filter || (list && list.id !== 'inbox'));
+  $('edit-view').hidden = searchingAll || !(filter || (list && list.id !== 'inbox'));
   for (const tab of document.querySelectorAll('[data-status]')) {
-    tab.setAttribute('aria-pressed', tab.dataset.status === status);
+    tab.setAttribute('aria-pressed', tab.dataset.status === (searchingAll ? searchStatus : status));
   }
   $('date-filter').innerHTML = dateSelection(dateType);
-  $('filter-date').hidden = !absoluteFilters.includes(dateType);
+  $('date-filter').hidden = searchingAll;
+  $('filter-date').hidden = searchingAll || !absoluteFilters.includes(dateType);
   $('filter-date').value = filterDate;
   renderTasks();
   if (full) renderDetails();
@@ -840,7 +858,13 @@ $('quick-url-toggle').onclick = () => {
 };
 $('focus-add').onclick = () => $('quick-title').focus();
 bindTaskSwipes($('task-list'));
-$('search').oninput = $('group-by').onchange = () => {
+$('theme').onchange = () => { applyTheme(); savePreferences(); };
+darkSystem.addEventListener('change', applyTheme);
+$('search').oninput = $('search-scope').onchange = () => {
+  savePreferences();
+  render(false);
+};
+$('group-by').onchange = () => {
   savePreferences();
   renderTasks();
 };
@@ -876,7 +900,8 @@ document.addEventListener('click', event => {
   if (!button) return;
   if (button.dataset.view) showView(button.dataset.view);
   if (button.dataset.status) {
-    status = button.dataset.status;
+    if (globalSearch()) searchStatus = button.dataset.status;
+    else status = button.dataset.status;
     savePreferences();
     render(false);
   }
@@ -935,5 +960,6 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(() => { if (!document.hidden) refreshRemote(); }, 15_000);
 restorePreferences();
+applyTheme();
 render();
 refreshRemote(true);
