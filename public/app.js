@@ -36,7 +36,7 @@ const listById = id => state.lists.find(list => list.id === id);
 const currentFilter = () => state.filters.find(filter => view === 'filter:' + filter.id);
 const currentList = () => state.lists.find(list => view === 'list:' + list.id);
 const listOptions = (selected, all = false) => options([
-  ...(all ? [['', 'Any list']] : []), ...state.lists.map(list => [list.id, list.name])
+  ...(all ? [['', 'Any list']] : []), ...sortLists(state.lists).map(list => [list.id, list.name])
 ], selected);
 const dateSelection = selected => options(Object.entries(dateOptions), selected);
 const globalSearch = () => $('search-scope').value === 'all' && !!$('search').value.trim();
