@@ -4,7 +4,7 @@ import { readTaskUrl } from './public/task-url.js';
 
 export const inbox = { id: 'inbox', name: 'Inbox', color: 'slate' };
 export const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
-export const blank = () => ({ lists: [inbox], tasks: [], filters: [], imported: {} });
+export const blank = () => ({ lists: [{ ...inbox }], tasks: [], filters: [], imported: {} });
 export const id = randomUUID;
 
 export function check(condition, message, status = 400) {

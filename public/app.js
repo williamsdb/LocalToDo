@@ -12,7 +12,6 @@ const views = [
   ['all', 'All tasks', '▤'], ['today', 'Today', '◉'], ['tomorrow', 'Tomorrow', '◷'],
   ['week', 'This week', '▦'], ['overdue', 'Overdue', '◴'], ['none', 'No due date', '○']
 ];
-const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
 const absoluteFilters = ['before', 'after', 'on'];
 const preferencesKey = 'localtodo.viewPreferences';
 const darkSystem = matchMedia('(prefers-color-scheme: dark)');
@@ -175,20 +174,21 @@ function visibleTasks(key, selectedStatus, withSearch = false) {
 
 function navItem(key, name, icon, count) {
   return '<button class="nav-item" data-view="' + escape(key) + '" aria-current="' + (key === view) + '">' +
-    '<span class="nav-symbol" aria-hidden="true">' + icon + '</span><span class="nav-name">' + escape(name) +
+    (icon ? '<span class="nav-symbol" aria-hidden="true">' + icon + '</span>' : '') +
+    '<span class="nav-name">' + escape(name) +
     '</span>' + (count ? '<span class="count">' + count + '</span>' : '') + '</button>';
 }
 
 function renderNav() {
   $('views').innerHTML = views.map(([key, name, icon]) => navItem(key, name, icon, visibleTasks(key, 'active').length)).join('');
   const occupied = new Set(state.tasks.map(task => task.listId));
-  $('manage-lists').hidden = !state.lists.some(list => list.id !== 'inbox');
+  $('manage-lists').hidden = state.lists.length === 0;
   const emptyControl = $('empty-lists');
   emptyControl.hidden = state.lists.every(list => occupied.has(list.id));
   emptyControl.textContent = showEmptyLists ? 'Hide empty lists' : 'Show empty lists';
   emptyControl.setAttribute('aria-pressed', String(showEmptyLists));
   $('lists').innerHTML = sortLists(state.lists).filter(list => showEmptyLists || occupied.has(list.id)).map(list =>
-    navItem('list:' + list.id, list.name, '<span class="dot ' + escape(list.color) + '"></span>',
+    navItem('list:' + list.id, list.name, '',
       visibleTasks('list:' + list.id, 'active').length)).join('');
   $('filters').innerHTML = state.filters.map(filter => navItem('filter:' + filter.id, filter.name, '◇',
     visibleTasks('filter:' + filter.id, filter.status).length)).join('');
@@ -385,7 +385,7 @@ function render(full = true) {
   $('calendar-date').textContent = new Intl.DateTimeFormat(undefined, {
     timeZone: state.zone, weekday: 'long', day: 'numeric', month: 'long'
   }).format(new Date());
-  $('edit-view').hidden = searchingAll || !(filter || (list && list.id !== 'inbox'));
+  $('edit-view').hidden = searchingAll || !(filter || list);
   for (const tab of document.querySelectorAll('[data-status]')) {
     tab.setAttribute('aria-pressed', tab.dataset.status === (searchingAll ? searchStatus : status));
   }
@@ -743,7 +743,7 @@ function openPostpone(oneDay = false) {
 }
 
 function manageLists() {
-  const lists = sortLists(state.lists).filter(list => list.id !== 'inbox');
+  const lists = sortLists(state.lists);
   openDialog('Manage lists',
     field('List', '<select name="listId" required>' + options([
       ['', 'Choose a list'], ...lists.map(list => [list.id, list.name])
@@ -756,10 +756,10 @@ function manageLists() {
 }
 
 function listDialog(list) {
+  const isDefault = list?.id === 'inbox';
   openDialog(list ? 'Edit list' : 'New list',
     field('Name', '<input name="name" required maxlength="240" value="' + escape(list?.name) + '">') +
-    field('Colour', '<select name="color">' + options(colors.map(color =>
-      [color, color[0].toUpperCase() + color.slice(1)]), list?.color ?? 'slate') + '</select>'),
+    (isDefault ? '<p class="hint">New tasks without a list and tasks from deleted lists go here.</p>' : ''),
     async form => {
       const saved = await api('lists' + (list ? '/' + list.id : ''), list ? 'PATCH' : 'POST', formValues(form));
       view = 'list:' + saved.id;
@@ -767,9 +767,9 @@ function listDialog(list) {
       savePreferences();
       $('dialog').close();
       closeMenu();
-    }, list ? 'Save changes' : 'Create list', list && (async () => {
-      const occupied = state.tasks.some(task => task.listId === list.id);
-      if (!confirm(occupied ? 'Delete this list and move its tasks to Inbox?' : 'Delete this empty list?')) return;
+    }, list ? 'Save changes' : 'Create list', list && !isDefault && (async () => {
+      const destination = listById('inbox')?.name ?? 'Inbox';
+      if (!confirm('Delete this list? Any tasks in it will move to “' + destination + '”.')) return;
       await api('lists/' + list.id, 'DELETE');
       if (currentList()?.id === list.id) {
         view = 'list:inbox';

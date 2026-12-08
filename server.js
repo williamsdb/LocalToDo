@@ -133,8 +133,8 @@ function change(state, path, method, body, base) {
   const [, collection, key] = match;
   const item = find(state[collection], key, 'Item');
   if (collection === 'lists') {
-    check(key !== 'inbox', 'Inbox is built in.');
     if (method === 'DELETE') {
+      check(key !== 'inbox', 'The default list cannot be deleted.');
       for (const task of state.tasks) if (task.listId === key) task.listId = 'inbox';
       for (const filter of state.filters) if (filter.listId === key) filter.listId = 'inbox';
     } else {

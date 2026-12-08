@@ -43,8 +43,6 @@ kbd{font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:4px
 .nav-symbol{width:20px;text-align:center;font-size:1.05rem;flex:none}
 .nav-name{overflow-wrap:anywhere}
 .count{margin-left:auto;font-size:.82rem;color:var(--sub)}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#65788c}
-.dot.blue{background:#477fc2}.dot.violet{background:#8b66c8}.dot.amber{background:#a86d19}.dot.rose{background:#bd6080}.dot.green{background:#308369}
 .main{width:100%;max-width:1080px;justify-self:center;padding:38px clamp(18px,4vw,64px)}
 .page-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:24px}
 .calendar-date{font-size:.9rem;font-weight:650;color:var(--accent);margin:0 0 5px}
