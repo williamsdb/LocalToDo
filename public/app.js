@@ -509,10 +509,11 @@ function renderDetails() {
     '<form id="edit-task" class="fields">' +
     field('Task name', '<input name="title" required maxlength="240" value="' + escape(task.title) + '">') +
     field('List', '<select name="listId"' + (task.parentId ? ' disabled' : '') + '>' + listOptions(task.listId) + '</select>') +
-    '<div class="field-row">' +
-    field('Due date', '<input name="due" placeholder="tod, tom or YYYY-MM-DD" value="' + escape(task.due) + '">') +
-    field('Pick a date', '<input type="date" id="task-due-picker" value="' + escape(task.due) + '">') +
-    '</div>' +
+    '<div class="due-field"><label for="task-due">Due date</label><div class="due-control">' +
+    '<input name="due" id="task-due" placeholder="tod, tom or YYYY-MM-DD" value="' + escape(task.due) + '">' +
+    '<span class="due-calendar"><span class="calendar-icon" aria-hidden="true"></span>' +
+    '<input type="date" id="task-due-picker" aria-label="Pick due date" value="' + escape(task.due) + '">' +
+    '</span></div></div>' +
     field('Priority', '<select name="priority">' + options([['0','None'],['1','High'],['2','Medium'],['3','Low']], String(task.priority)) + '</select>') +
     field('Repeat', '<select name="mode" id="repeat-mode">' + options([
       ['', 'Does not repeat'], ['every','Every (from due date)'], ['after','After completion']

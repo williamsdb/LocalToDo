@@ -98,6 +98,15 @@ h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.06em;margin:0
 .fields{display:grid;gap:12px}
 .fields label{display:grid;gap:4px;font-size:.875rem;font-weight:650;color:var(--sub)}
 .fields input,.fields textarea,.fields select{color:var(--ink);font-weight:450}
+.due-field{display:grid;gap:4px}
+.due-control{position:relative}
+.due-control input[name=due]{padding-inline-end:48px}
+.due-calendar{position:absolute;inset-block:1px;inset-inline-end:1px;width:44px;display:grid;place-items:center;border-inline-start:1px solid var(--line);color:var(--sub);border-start-end-radius:7px;border-end-end-radius:7px}
+.due-calendar:hover{background:var(--panel)}
+.due-calendar:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.calendar-icon{width:17px;height:16px;border:2px solid currentColor;border-radius:3px;border-block-start-width:5px}
+.due-calendar input{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;padding:0;cursor:pointer}
+.due-calendar input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:auto;height:auto;margin:0;padding:0;cursor:pointer}
 .field-row{display:flex;gap:8px}
 .field-row>*{flex:1;min-width:0}
 .action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:5px}
