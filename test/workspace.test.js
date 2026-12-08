@@ -219,3 +219,22 @@ test('RTM weekday rules import and generate the next scheduled occurrence', () =
     assert.equal(state.tasks[1].due, expected, day);
   }
 });
+
+test('task tree collapses nested branches and preserves subtasks whose parents are filtered out', async () => {
+  const { treeRows } = await import('../public/task-tree.js');
+  const parent = { id: 'parent' };
+  const child = { id: 'child', parentId: 'parent' };
+  const nested = { id: 'grandchild', parentId: 'child' };
+  const peer = { id: 'peer' };
+  const rows = [nested, child, peer, parent];
+  const presentation = (tasks, expanded) => treeRows(tasks, expanded).map(
+    ({ task, depth, hasChildren, expanded }) => [task.id, depth, hasChildren, expanded]);
+  assert.deepEqual(presentation(rows, () => false), [
+    ['peer', 0, false, false], ['parent', 0, true, false]
+  ]);
+  assert.deepEqual(presentation(rows, id => id === 'parent'), [
+    ['peer', 0, false, false], ['parent', 0, true, true], ['child', 1, true, false]
+  ]);
+  assert.deepEqual(presentation(rows, () => true).at(-1), ['grandchild', 2, false, false]);
+  assert.deepEqual(presentation([nested], () => true), [['grandchild', 0, false, false]]);
+});

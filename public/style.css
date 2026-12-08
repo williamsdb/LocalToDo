@@ -193,3 +193,16 @@ dialog::backdrop{background:var(--backdrop)}
   .brand img{display:none}
   .mobile-menu{min-width:36px}
 }
+
+.branch-toggle,.branch-spacer{flex:0 0 32px}
+.branch-toggle{min-width:32px;min-height:44px;padding:0}
+.branch-toggle span{display:inline-block;transition:transform 160ms ease}
+.branch-toggle[aria-expanded=true] span{transform:rotate(90deg)}
+.branch-summary{display:block;color:var(--sub);font-size:.8125rem}
+.task-row[data-depth]{--indent-step:18px;padding-inline-start:calc(6px + var(--indent-step) * var(--depth,0))}
+.task-row[data-depth="1"]{--depth:1}
+.task-row[data-depth="2"]{--depth:2}
+.task-row[data-depth="3"]{--depth:3}
+.task-row[data-depth="4"]{--depth:4}
+@media(max-width:660px){.task-row[data-depth]{--indent-step:12px;gap:3px}}
+@media(prefers-reduced-motion:reduce){.branch-toggle span{transition:none}}

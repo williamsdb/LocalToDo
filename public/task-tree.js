@@ -1,0 +1,27 @@
+// Keep the existing task order among parents and among siblings.
+export function treeRows(tasks, isExpanded) {
+  const ids = new Set(tasks.map(task => task.id));
+  const children = new Map();
+  const roots = [];
+  for (const task of tasks) {
+    if (!ids.has(task.parentId)) {
+      roots.push(task);
+      continue;
+    }
+    if (!children.has(task.parentId)) children.set(task.parentId, []);
+    children.get(task.parentId).push(task);
+  }
+
+  const rows = [];
+  const pending = roots.map(task => ({ task, depth: 0 })).reverse();
+  while (pending.length) {
+    const { task, depth } = pending.pop();
+    const branch = children.get(task.id) ?? [];
+    const expanded = branch.length > 0 && isExpanded(task.id);
+    rows.push({ task, depth, hasChildren: branch.length > 0, expanded });
+    if (expanded) {
+      for (let i = branch.length - 1; i >= 0; i--) pending.push({ task: branch[i], depth: depth + 1 });
+    }
+  }
+  return rows;
+}

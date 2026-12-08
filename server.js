@@ -41,6 +41,7 @@ const assets = new Map(Object.entries({
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/list-order.js': ['list-order.js', 'text/javascript; charset=utf-8'],
+  '/task-tree.js': ['task-tree.js', 'text/javascript; charset=utf-8'],
   '/task-url.js': ['task-url.js', 'text/javascript; charset=utf-8'],
   '/dates.js': ['dates.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],

@@ -1,3 +1,4 @@
+import { treeRows } from './task-tree.js';
 import { sortLists } from './list-order.js';
 import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
 import { openableTaskUrl, taskUrlLimit } from './task-url.js';
@@ -23,6 +24,8 @@ let dateType = 'any';
 let filterDate = '';
 let selected = null;
 const checkedTasks = new Set();
+const expandedBranches = new Set();
+const collapsedFilteredBranches = new Set();
 let showEmptyLists = false;
 let noticeTimer;
 let busy = false;
@@ -60,6 +63,9 @@ function restorePreferences() {
     if (['active', 'done', 'all'].includes(saved.searchStatus)) searchStatus = saved.searchStatus;
     $('search-scope').value = saved.searchScope === 'view' ? 'view' : 'all';
     if (['light', 'dark', 'system'].includes(saved.theme)) $('theme').value = saved.theme;
+    if (Array.isArray(saved.expandedBranches)) {
+      for (const id of saved.expandedBranches) if (typeof id === 'string') expandedBranches.add(id);
+    }
     if (typeof saved.search === 'string') $('search').value = saved.search;
     const grouping = saved.grouping ?? localStorage.getItem('localtodo.taskGrouping');
     $('group-by').value = grouping === 'list' ? 'list' : 'date';
@@ -71,7 +77,7 @@ function savePreferences() {
     localStorage.setItem(preferencesKey, JSON.stringify({
       view, status, dateType, filterDate, showEmptyLists,
       grouping: $('group-by').value, search: $('search').value, searchStatus,
-      searchScope: $('search-scope').value, theme: $('theme').value
+      searchScope: $('search-scope').value, theme: $('theme').value, expandedBranches: [...expandedBranches]
     }));
   } catch { /* Preferences still apply for this open page. */ }
 }
@@ -233,18 +239,39 @@ function changeSelection(change) {
   });
 }
 
-function taskRow(task, byId, groupedByList) {
-  const parent = byId.get(task.parentId);
+function parentPath(task, byId) {
+  const names = [];
+  const seen = new Set([task.id]);
+  let parent = byId.get(task.parentId);
+  while (parent && !seen.has(parent.id)) {
+    names.push(parent.title);
+    seen.add(parent.id);
+    parent = byId.get(parent.parentId);
+  }
+  return names.reverse().join(' / ');
+}
+
+function taskRow(task, byId, branch, progress) {
   const list = listById(task.listId);
-  const trail = [groupedByList ? null : list?.name, parent?.title, ...(task.tags ?? []).map(tag => '#' + tag)]
-    .filter(Boolean).join(' · ');
+  const trail = [branch ? null : list?.name, branch?.depth ? null : parentPath(task, byId),
+    ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
+  const total = progress?.total ?? 0;
+  const summary = total ? (progress.done ? progress.done + ' of ' + total + ' done' :
+    total + (total === 1 ? ' subtask' : ' subtasks')) : '';
+  const expander = branch?.hasChildren ? '<button class="branch-toggle icon" type="button" data-branch="' +
+    escape(task.id) + '" aria-expanded="' + branch.expanded + '" aria-label="' +
+    (branch.expanded ? 'Collapse subtasks of ' : 'Expand subtasks of ') + escape(task.title) +
+    '"><span aria-hidden="true">›</span></button>' :
+    branch ? '<span class="branch-spacer" aria-hidden="true"></span>' : '';
   const priority = [1, 2, 3].includes(task.priority) ? task.priority : null;
   return '<div class="task-swipe" data-task-id="' + escape(task.id) + '">' +
     '<div class="swipe-label" aria-hidden="true"><span class="swipe-complete">✓ Complete</span><span class="swipe-postpone">◷ Postpone</span></div>' +
     '<div class="task-row' + (selected === task.id ? ' selected' : '') + (checkedTasks.has(task.id) ? ' checked' : '') + (task.completedAt ? ' done' : '') + '"' +
-    (priority ? ' data-priority="' + priority + '" title="Priority ' + priority + '"' : '') + '>' +
-    selectionCheckbox(task) + '<button class="task-open" data-open="' + escape(task.id) + '"><span><span class="task-name">' +
+    (priority ? ' data-priority="' + priority + '" title="Priority ' + priority + '"' : '') +
+    (branch ? ' data-depth="' + Math.min(branch.depth, 4) + '"' : '') + '>' +
+    expander + selectionCheckbox(task) + '<button class="task-open" data-open="' + escape(task.id) + '"><span><span class="task-name">' +
     escape(task.title) + '</span>' + (trail ? '<span class="task-list-name">' + escape(trail) + '</span>' : '') +
+    (summary ? '<span class="branch-summary">' + summary + '</span>' : '') +
     (priority ? '<span class="visually-hidden">Priority ' + priority + '</span>' : '') + '</span>' +
     '<span class="task-meta' + (!task.completedAt && task.due && task.due < base() ? ' overdue' : '') + '">' +
     (task.recurrence ? '<span aria-label="Repeats" title="Repeats">↻</span> ' : '') +
@@ -265,7 +292,7 @@ function bindTaskSwipes(container) {
   container.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary || busy || $('dialog').open) return;
     const row = event.target.closest('.task-swipe');
-    if (!row || event.target.closest('.toggle')) return;
+    if (!row || event.target.closest('.toggle, .branch-toggle')) return;
     const task = state.tasks.find(item => item.id === row.dataset.taskId);
     if (!task || task.completedAt) return;
     ignoreClickUntil = 0;
@@ -355,21 +382,38 @@ function listGroups(tasks) {
   return [...sortLists(state.lists).map(list => [list.name, groups.get(list.id)]), ['No list', unassigned]];
 }
 
+function filteredTree() {
+  return (view !== 'all' && !currentList()) || dateType !== 'any' || !!$('search').value.trim();
+}
+
 function renderTasks() {
   const byId = new Map(state.tasks.map(task => [task.id, task]));
   const visible = globalSearch() ? visibleTasks('all', searchStatus, true) : visibleTasks(view, status, true);
-  const visibleIds = new Set(visible.map(task => task.id));
-  for (const id of checkedTasks) if (!visibleIds.has(id)) checkedTasks.delete(id);
-  renderSelection();
-
   visible.sort((a, b) => Number(!!a.completedAt) - Number(!!b.completedAt) ||
     (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.priority || 4) - (b.priority || 4) ||
     a.title.localeCompare(b.title));
   const groupedByList = $('group-by').value === 'list';
   const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base());
-  const html = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) =>
+  const progress = new Map();
+  if (groupedByList) {
+    for (const { parentId, completedAt } of state.tasks) {
+      if (!parentId) continue;
+      const tally = progress.get(parentId) ?? { total: 0, done: 0 };
+      tally.total++;
+      if (completedAt) tally.done++;
+      progress.set(parentId, tally);
+    }
+  }
+  const expanded = filteredTree() ? id => !collapsedFilteredBranches.has(id) : id => expandedBranches.has(id);
+  const sections = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) =>
+    [name, groupedByList ? treeRows(tasks, expanded) : tasks.map(task => ({ task }))]);
+  const visibleIds = new Set(sections.flatMap(([, rows]) => rows.map(({ task }) => task.id)));
+  for (const id of checkedTasks) if (!visibleIds.has(id)) checkedTasks.delete(id);
+  renderSelection();
+  const html = sections.map(([name, rows]) =>
     '<section class="group"><h2>' + escape(name) + '</h2><div class="rows">' +
-    tasks.map(task => taskRow(task, byId, groupedByList)).join('') + '</div></section>').join('');
+    rows.map(row => taskRow(row.task, byId, groupedByList ? row : null, progress.get(row.task.id))).join('') +
+    '</div></section>').join('');
   $('task-list').innerHTML = html || '<div class="empty"><strong>No tasks here</strong><p>' +
     (view === 'all' && status === 'active' && dateType === 'any' && !$('search').value
       ? 'Add a task to get started.' : 'Tasks matching this view will appear here.') + '</p></div>';
@@ -929,6 +973,15 @@ document.addEventListener('click', event => {
     else status = button.dataset.status;
     savePreferences();
     render(false);
+  }
+  if (button.dataset.branch) {
+    const id = button.dataset.branch;
+    const choices = filteredTree() ? collapsedFilteredBranches : expandedBranches;
+    if (choices.has(id)) choices.delete(id);
+    else choices.add(id);
+    savePreferences();
+    renderTasks();
+    $('task-list').querySelector('[data-branch="' + CSS.escape(id) + '"]')?.focus();
   }
   if (button.dataset.open) {
     selected = button.dataset.open;
