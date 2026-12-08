@@ -1,4 +1,4 @@
-import { treeRows } from './task-tree.js';
+import { treeRows, withUndatedDescendants } from './task-tree.js';
 import { sortLists } from './list-order.js';
 import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
 import { openableTaskUrl, taskUrlLimit } from './task-url.js';
@@ -25,7 +25,7 @@ let filterDate = '';
 let selected = null;
 const checkedTasks = new Set();
 const expandedBranches = new Set();
-const collapsedFilteredBranches = new Set();
+const filteredBranchChoices = new Map();
 let showEmptyLists = false;
 let noticeTimer;
 let busy = false;
@@ -251,9 +251,9 @@ function parentPath(task, byId) {
   return names.reverse().join(' / ');
 }
 
-function taskRow(task, byId, branch, progress) {
+function taskRow(task, byId, branch, progress, groupedByList) {
   const list = listById(task.listId);
-  const trail = [branch ? null : list?.name, branch?.depth ? null : parentPath(task, byId),
+  const trail = [groupedByList ? null : list?.name, branch?.depth ? null : parentPath(task, byId),
     ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
   const total = progress?.total ?? 0;
   const summary = total ? (progress.done ? progress.done + ' of ' + total + ' done' :
@@ -394,25 +394,52 @@ function renderTasks() {
     a.title.localeCompare(b.title));
   const groupedByList = $('group-by').value === 'list';
   const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base());
+  const showUndatedChildren = ['today', 'tomorrow', 'week', 'overdue'].includes(view) &&
+    dateType === 'any' && !$('search').value.trim();
+  const hierarchical = groupedByList || showUndatedChildren;
   const progress = new Map();
-  if (groupedByList) {
-    for (const { parentId, completedAt } of state.tasks) {
+  const undatedByParent = new Map();
+  if (hierarchical) {
+    for (const task of state.tasks) {
+      const { parentId, completedAt } = task;
       if (!parentId) continue;
       const tally = progress.get(parentId) ?? { total: 0, done: 0 };
       tally.total++;
       if (completedAt) tally.done++;
       progress.set(parentId, tally);
+      if (showUndatedChildren && !task.due && fitsStatus(task, status)) {
+        if (!undatedByParent.has(parentId)) undatedByParent.set(parentId, []);
+        undatedByParent.get(parentId).push(task);
+      }
     }
   }
-  const expanded = filteredTree() ? id => !collapsedFilteredBranches.has(id) : id => expandedBranches.has(id);
-  const sections = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) =>
-    [name, groupedByList ? treeRows(tasks, expanded) : tasks.map(task => ({ task }))]);
+  const filtered = filteredTree();
+  const sections = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) => {
+    if (!hierarchical) return [name, tasks.map(task => ({ task }))];
+    const branchTasks = showUndatedChildren ? withUndatedDescendants(tasks, undatedByParent) : tasks;
+    const dateAncestors = new Set();
+    if (showUndatedChildren) {
+      const branchIds = new Set(branchTasks.map(task => task.id));
+      for (const task of tasks) {
+        let parentId = task.parentId;
+        while (branchIds.has(parentId) && !dateAncestors.has(parentId)) {
+          dateAncestors.add(parentId);
+          parentId = byId.get(parentId)?.parentId;
+        }
+      }
+    }
+    return [name, treeRows(branchTasks, id => {
+      if (!filtered) return expandedBranches.has(id);
+      return filteredBranchChoices.get(id) ??
+        (!showUndatedChildren || dateAncestors.has(id) || expandedBranches.has(id));
+    })];
+  });
   const visibleIds = new Set(sections.flatMap(([, rows]) => rows.map(({ task }) => task.id)));
   for (const id of checkedTasks) if (!visibleIds.has(id)) checkedTasks.delete(id);
   renderSelection();
   const html = sections.map(([name, rows]) =>
     '<section class="group"><h2>' + escape(name) + '</h2><div class="rows">' +
-    rows.map(row => taskRow(row.task, byId, groupedByList ? row : null, progress.get(row.task.id))).join('') +
+    rows.map(row => taskRow(row.task, byId, hierarchical ? row : null, progress.get(row.task.id), groupedByList)).join('') +
     '</div></section>').join('');
   $('task-list').innerHTML = html || '<div class="empty"><strong>No tasks here</strong><p>' +
     (view === 'all' && status === 'active' && dateType === 'any' && !$('search').value
@@ -976,10 +1003,14 @@ document.addEventListener('click', event => {
   }
   if (button.dataset.branch) {
     const id = button.dataset.branch;
-    const choices = filteredTree() ? collapsedFilteredBranches : expandedBranches;
-    if (choices.has(id)) choices.delete(id);
-    else choices.add(id);
-    savePreferences();
+    const expand = button.getAttribute('aria-expanded') === 'false';
+    if (filteredTree()) {
+      filteredBranchChoices.set(id, expand);
+    } else {
+      if (expand) expandedBranches.add(id);
+      else expandedBranches.delete(id);
+      savePreferences();
+    }
     renderTasks();
     $('task-list').querySelector('[data-branch="' + CSS.escape(id) + '"]')?.focus();
   }

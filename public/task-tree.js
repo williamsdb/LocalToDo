@@ -25,3 +25,17 @@ export function treeRows(tasks, isExpanded) {
   }
   return rows;
 }
+
+export function withUndatedDescendants(matches, undatedByParent) {
+  const branchTasks = [...matches];
+  const included = new Set(matches.map(task => task.id));
+  for (const task of branchTasks) {
+    for (const child of undatedByParent.get(task.id) ?? []) {
+      if (!included.has(child.id)) {
+        included.add(child.id);
+        branchTasks.push(child);
+      }
+    }
+  }
+  return branchTasks;
+}

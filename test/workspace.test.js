@@ -238,3 +238,16 @@ test('task tree collapses nested branches and preserves subtasks whose parents a
   assert.deepEqual(presentation(rows, () => true).at(-1), ['grandchild', 2, false, false]);
   assert.deepEqual(presentation([nested], () => true), [['grandchild', 0, false, false]]);
 });
+
+test('date views can reveal undated children without surfacing unrelated undated tasks', async () => {
+  const { treeRows, withUndatedDescendants } = await import('../public/task-tree.js');
+  const parent = { id: 'tomorrow' };
+  const child = { id: 'child', parentId: parent.id };
+  const grandchild = { id: 'grandchild', parentId: child.id };
+  const unrelated = { id: 'unrelated', parentId: 'outside' };
+  const undated = new Map([[parent.id, [child]], [child.id, [grandchild]], ['outside', [unrelated]]]);
+  const branch = withUndatedDescendants([parent], undated);
+  assert.deepEqual(treeRows(branch, () => false).map(row => row.task.id), [parent.id]);
+  assert.deepEqual(treeRows(branch, () => true).map(row => [row.task.id, row.depth]),
+    [[parent.id, 0], [child.id, 1], [grandchild.id, 2]]);
+});
