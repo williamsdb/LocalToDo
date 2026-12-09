@@ -1,11 +1,83 @@
-# LocalToDo
+<a name="readme-top"></a>
+
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+
+<h3 align="center">LocalToDo</h3>
+
+  <p align="center">
+    A single-user, self-hosted task manager for desktop and mobile browsers.
+    <br />
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting Started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installation">Installation</a></li>
+        <li><a href="#disposable-testing-on-a-mac">Disposable testing on a Mac</a></li>
+        <li><a href="#self-host">Self-host</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#usage">Usage</a>
+      <ul>
+        <li><a href="#everyday-use">Everyday use</a></li>
+        <li><a href="#import-from-remember-the-milk">Import from Remember The Milk</a></li>
+        <li><a href="#create-tasks-through-the-api">Create tasks through the API</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#development">Development</a>
+      <ul>
+        <li><a href="#tests">Tests</a></li>
+        <li><a href="#release-version">Release version</a></li>
+      </ul>
+    </li>
+    <li><a href="#license">License</a></li>
+  </ol>
+</details>
+
+<!-- ABOUT THE PROJECT -->
+
+## About The Project
 
 LocalToDo is a single-user, self-hosted task manager for desktop and mobile browsers. All browsers use the same server-side SQLite database.
-![](https://www.spokenlikeageek.com/wp-content/uploads/2026/12/SCR-20261207-hpbo-scaled.png)
 
-## Run locally
+![LocalToDo screenshot](https://www.spokenlikeageek.com/wp-content/uploads/2026/12/SCR-20261207-hpbo-scaled.png)
 
-Install Node.js 24 or later. From this directory, run:
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Built With
+
+- [Node.js](https://nodejs.org/)
+- [SQLite](https://sqlite.org/)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- GETTING STARTED -->
+
+## Getting Started
+
+### Prerequisites
+
+Install Node.js 24 or later. Docker is optional for self-hosting.
+
+### Installation
+
+From the project directory, run:
 
 ```sh
 npm start
@@ -13,7 +85,7 @@ npm start
 
 Open [LocalToDo](http://127.0.0.1:3000). The default server listens on loopback. It creates its database in `data/localtodo.sqlite`.
 
-## Disposable testing on a Mac
+### Disposable testing on a Mac
 
 With Node.js 24 or later installed, run this from the project directory:
 
@@ -25,7 +97,7 @@ Open the URL printed in Terminal. Each run starts an empty database on a fresh l
 
 This mode isolates test data and restricts access to your Mac. It runs with your macOS user's permissions. Set `APP_PASSWORD` before launch if you also want a browser sign-in. Cleanup runs on normal stop, including Control-C. A forced kill or power loss can leave the temporary directory under the macOS temporary directory.
 
-## Self-host
+### Self-host
 
 Run `npm start` as a persistent service on your host, or build the included Docker image. Put the app behind an HTTPS reverse proxy before using it over a network. Forward the Authorization header and set the proxy's request body limit to 128 MiB if you want to allow the full import size.
 
@@ -52,7 +124,13 @@ docker run -d --name localtodo --restart unless-stopped \
 
 Back up the database with SQLite's online backup command, or stop the service before copying the data directory.
 
-## Everyday use
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- USAGE EXAMPLES -->
+
+## Usage
+
+### Everyday use
 
 - Select one or more task checkboxes, then press **C** to complete, **1**, **2** or **3** to set priority, or **4** to clear priority. The selection toolbar provides the same actions for touch screens.
 - Use **URL** beside quick entry or paste a link after the task title in Smart Add. Edit the saved link under **Task URL** in task details.
@@ -64,7 +142,7 @@ Back up the database with SQLite's online backup command, or stop the service be
 - Choose **Every** to schedule from the current due date, or **After completion** to schedule from the day you check it off. Both support intervals in days, weeks, months, and years. With **Every**, weekly repeats can use a specific weekday and monthly repeats can use an ordinal weekday such as the second Thursday. Completing a recurring parent creates a new occurrence with a fresh copy of its subtasks.
 - Use the built-in date views or create a Smart List combining search text, list, date, priority, and status. Relative dates update as the day changes.
 
-## Import from Remember The Milk
+### Import from Remember The Milk
 
 1. In RTM, go to **Account settings → Export → Download Export** and keep the JSON file as your original backup. [RTM export help](https://www.rememberthemilk.com/help/answer/accounts-backup?hl=en-US)
 2. Open **Import from RTM** in LocalToDo and select that JSON file. LocalToDo accepts RTM JSON exports up to 128 MiB (134,217,728 bytes).
@@ -72,7 +150,7 @@ Back up the database with SQLite's online backup command, or stop the service be
 
 The import handles lists, open tasks, due dates, nested subtasks, notes, URLs, priorities, basic interval recurrence, and Smart Lists that use supported criteria joined with AND. It skips completed or trashed tasks, tasks in archived lists, and descendants of excluded tasks. It also deduplicates previously imported task IDs. This keeps existing LocalToDo tasks intact. Reimporting can restore missing URLs from older imports and newly supported repeat rules that were previously flagged for review. It is a one-way migration. Other advanced recurrence patterns, complex saved searches, precise due times, attachments, tags, and sharing are outside the import's supported fields. Numeric due timestamps are reduced to their UTC calendar dates.
 
-## Create tasks through the API
+### Create tasks through the API
 
 Use `POST /api/tasks` with JSON and your `API_TOKEN`. The bearer token grants only task creation.
 
@@ -85,9 +163,26 @@ curl --fail-with-body https://todo.example.com/api/tasks \
 
 The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `url`, `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
 
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- DEVELOPMENT -->
+
+## Development
+
+### Tests
+
 Run the model and migration regression tests with `npm test`.
 
-
-## Release version
+### Release version
 
 Update `version` in `package.json` for each release, or use `npm version patch --no-git-tag-version` for a patch release. The server shows the version below the app name and adds it to the stylesheet, script, and icon URLs. After restarting the service, reload an open tab normally and check the displayed version.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- LICENSE -->
+
+## License
+
+Distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for more information.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>

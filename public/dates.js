@@ -35,7 +35,7 @@ export function shiftInterval(from, { unit, interval, anchor }) {
 
 export function postponeInterval(value) {
   if (typeof value !== 'string') return null;
-  const match = /^([1-9]\d{0,2})\s+(day|week|month)s?$/i.exec(value.trim());
+  const match = /^([1-9]\d{0,2})\s+(day|week|month|year)s?$/i.exec(value.trim());
   return match ? { interval: Number(match[1]), unit: match[2].toLowerCase() } : null;
 }
 

@@ -740,7 +740,7 @@ function openDialog(title, body, save, submitText = 'Save', remove) {
   else dialog.showModal();
 }
 
-const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month'];
+const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month', '1 year'];
 
 function tasksToPostpone() {
   return state.tasks.filter(task => task.due && !task.completedAt &&
@@ -777,7 +777,7 @@ function postponeDialog(tasks, focusInterval = matchMedia('(hover: hover) and (p
     async form => {
       const input = form.elements.interval;
       if (!postponeInterval(input.value)) {
-        input.setCustomValidity('Enter an interval such as 2 days or 3 weeks.');
+        input.setCustomValidity('Enter an interval such as 3 weeks or 2 years.');
         input.reportValidity();
         return;
       }

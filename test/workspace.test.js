@@ -147,6 +147,8 @@ test('postponement uses the current due date, clips overdue results and respects
   assert.equal(postponedDue('2026-12-03', postponeInterval('1 week'), base), '2026-12-10');
   assert.equal(postponedDue('2026-12-08', postponeInterval('2 days'), base), '2026-12-10');
   assert.equal(postponedDue('2027-01-31', postponeInterval('1 month'), base), '2027-02-28');
+  assert.equal(postponedDue('2028-02-29', postponeInterval('1 year'), base), '2029-02-28');
+  assert.equal(postponedDue('2028-02-29', postponeInterval('4 years'), base), '2032-02-29');
   assert.equal(postponedDue('9999-12-31', postponeInterval('1 day'), base), null);
   assert.equal(postponeInterval('0 days'), null);
 });

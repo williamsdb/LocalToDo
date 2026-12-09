@@ -99,7 +99,7 @@ function change(state, path, method, body, base) {
     check(tasks.every(Boolean), 'Some selected tasks no longer exist.', 409);
     if (postpone !== undefined) {
       const interval = postponeInterval(postpone);
-      check(interval, 'Enter an interval in days, weeks or months.');
+      check(interval, 'Enter an interval in days, weeks, months or years.');
       const eligible = tasks.filter(task => task.due && !task.completedAt);
       check(eligible.length, 'Select an active task with a due date.');
       for (const task of eligible) {
