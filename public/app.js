@@ -742,9 +742,30 @@ function openDialog(title, body, save, submitText = 'Save', remove) {
 
 const postponeOptions = ['1 day', '2 days', '3 days', '1 week', '2 weeks', '1 month', '1 year'];
 
+function actionTasks() {
+  return state.tasks.filter(task => checkedTasks.size ? checkedTasks.has(task.id) : task.id === selected);
+}
+
+function openDueDate() {
+  if (busy) return;
+  const tasks = actionTasks();
+  if (!tasks.length) return;
+  const firstDue = tasks[0].due;
+  const initial = tasks.every(task => task.due === firstDue) ? firstDue : '';
+  openDialog('Change due date',
+    field('Due date', '<input id="change-due-date" name="due" type="date" required autofocus value="' + escape(initial) + '">'),
+    async form => {
+      await api('tasks/bulk', 'PATCH', { ids: tasks.map(task => task.id), due: formValues(form).due });
+      $('dialog').close();
+      notice(tasks.length === 1 ? 'Due date updated.' : 'Due date updated for ' + tasks.length + ' tasks.');
+    });
+  const picker = $('change-due-date');
+  try { picker.showPicker?.(); }
+  catch { /* The native date field remains usable if the browser blocks the popup. */ }
+}
+
 function tasksToPostpone() {
-  return state.tasks.filter(task => task.due && !task.completedAt &&
-    (checkedTasks.size ? checkedTasks.has(task.id) : task.id === selected));
+  return actionTasks().filter(task => task.due && !task.completedAt);
 }
 
 async function postponeTasks(tasks, value) {
@@ -1048,6 +1069,11 @@ document.addEventListener('keydown', event => {
     return;
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.target.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
+  if (!event.repeat && event.key.toLowerCase() === 'd' && (checkedTasks.size || selected)) {
+    event.preventDefault();
+    openDueDate();
+    return;
+  }
   if (!event.repeat && event.key.toLowerCase() === 'p' && (checkedTasks.size || selected)) {
     event.preventDefault();
     openPostpone(event.shiftKey);

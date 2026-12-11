@@ -90,9 +90,9 @@ function change(state, path, method, body, base) {
   if (path === '/api/import/rtm' && method === 'POST') return importRTM(state, body);
   if (path === '/api/tasks' && method === 'POST') return updateTask(state, body, base);
   if (path === '/api/tasks/bulk' && method === 'PATCH') {
-    const { ids, completed, priority, postpone } = body;
+    const { ids, completed, priority, postpone, due } = body;
     check(Array.isArray(ids) && ids.length && ids.every(key => typeof key === 'string'), 'Select tasks to update.');
-    check([completed, priority, postpone].filter(value => value !== undefined).length === 1,
+    check([completed, priority, postpone, due].filter(value => value !== undefined).length === 1,
       'Choose one bulk action.');
     const byId = new Map(state.tasks.map(task => [task.id, task]));
     const tasks = [...new Set(ids)].map(key => byId.get(key));
@@ -109,7 +109,9 @@ function change(state, path, method, body, base) {
       }
       return { updated: eligible.length };
     }
-    if (priority !== undefined) {
+    if (due !== undefined) {
+      for (const task of tasks) updateTask(state, { due }, base, task);
+    } else if (priority !== undefined) {
       check([0, 1, 2, 3].includes(priority), 'Invalid priority.');
       for (const task of tasks) task.priority = priority;
     } else {
