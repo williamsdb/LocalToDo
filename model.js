@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { dateInput, dateOptions, shift, shiftInterval, validDate } from './public/dates.js';
-import { readTaskUrl } from './public/task-url.js';
+import { readTaskUrl, taskUrls } from './public/task-url.js';
 
 export const inbox = { id: 'inbox', name: 'Inbox', color: 'slate' };
 export const colors = ['slate', 'blue', 'violet', 'amber', 'rose', 'green'];
@@ -71,10 +71,22 @@ export function updateTask(state, input, base, existing) {
   check(typeof notes === 'string' && notes.length <= 100000, 'Notes are too long.');
   check([0, 1, 2, 3].includes(priority), 'Invalid priority.');
   task.notes = notes;
-  if ('url' in input) {
+  if ('urls' in input) {
+    check(Array.isArray(input.urls), 'Task URLs must be an array.');
+    const urls = input.urls.map(readTaskUrl);
+    check(urls.every(Boolean), 'Enter complete URLs, such as https://example.com.');
+    task.urls = [...new Set(urls)];
+    task.url = task.urls[0] ?? null;
+  } else if ('url' in input) {
     const url = readTaskUrl(input.url);
     check(input.url === null || input.url === '' || url, 'Enter a complete URL, such as https://example.com.');
-    task.url = url;
+    if (task.urls) {
+      const remaining = taskUrls(task).slice(1);
+      task.urls = url ? [...new Set([url, ...remaining])] : remaining;
+      task.url = task.urls[0] ?? null;
+    } else {
+      task.url = url;
+    }
   }
   task.priority = priority;
   if ('tags' in input) {

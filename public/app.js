@@ -1,7 +1,7 @@
 import { treeRows, withUndatedDescendants } from './task-tree.js';
 import { sortLists } from './list-order.js';
 import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
-import { openableTaskUrl, taskUrlLimit } from './task-url.js';
+import { openableTaskUrl, taskUrls } from './task-url.js';
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -566,6 +566,10 @@ function field(label, control) {
   return '<label>' + label + control + '</label>';
 }
 
+function splitLines(value) {
+  return value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+}
+
 function renderDetails() {
   detailsRefreshPending = false;
   const panel = $('details');
@@ -573,7 +577,7 @@ function renderDetails() {
   panel.hidden = !task;
   if (!task) return;
   const repeat = task.recurrence;
-  const link = openableTaskUrl(task.url);
+  const urls = taskUrls(task);
   const parent = state.tasks.find(item => item.id === task.parentId);
   const children = state.tasks.filter(item => item.parentId === task.id);
   panel.innerHTML = '<div class="detail-header"><h2>Task details</h2><button class="icon" id="close-detail" aria-label="Close task details">×</button></div>' +
@@ -603,9 +607,13 @@ function renderDetails() {
         String(repeat?.ordinal ?? 1)) + '</select>') + '</div></div>' +
     (task.importedRepeat ? '<p class="hint">Review imported repeat rule: ' + escape(task.importedRepeat) + '</p>' : '') +
     field('Tags', '<textarea name="tags" rows="1" placeholder="One tag per line">' + escape((task.tags ?? []).join('\n')) + '</textarea>') +
-    field('Task URL', '<input type="url" name="url" inputmode="url" maxlength="' + taskUrlLimit +
-      '" placeholder="https://example.com" value="' + escape(task.url) + '">') +
-    (link ? '<a class="task-link" target="_blank" rel="noopener noreferrer" href="' + escape(link) + '">Open task URL</a>' : '') +
+    field('Task URLs (one per line)', '<textarea name="urls" rows="2" placeholder="https://example.com">' +
+      escape(urls.join('\n')) + '</textarea>') +
+    urls.map(url => {
+      const link = openableTaskUrl(url);
+      return link ? '<a class="task-link" target="_blank" rel="noopener noreferrer" href="' + escape(link) + '">' +
+        escape(url) + '</a>' : '';
+    }).join('') +
     field('Notes', '<textarea name="notes" rows="3">' + escape(task.notes) + '</textarea>') +
     '<div class="action-row"><button class="primary" type="submit">Save changes</button>' +
     '<button type="button" class="danger" id="delete-task">Delete</button></div></form>' +
@@ -635,8 +643,8 @@ function renderDetails() {
     event.preventDefault();
     const values = formValues(event.currentTarget);
     const payload = { title: values.title, due: values.due, listId: values.listId ?? task.listId,
-      notes: values.notes, priority: Number(values.priority), tags: values.tags.split(/\r?\n/).map(tag => tag.trim()).filter(Boolean) };
-    if (values.url.trim() !== (task.url ?? '')) payload.url = values.url.trim();
+      notes: values.notes, priority: Number(values.priority), tags: splitLines(values.tags) };
+    if (values.urls !== initial.urls) payload.urls = splitLines(values.urls);
     if (values.mode || task.recurrence) {
       payload.recurrence = values.mode ? { mode: values.mode, unit: values.unit, interval: Number(values.interval) } : null;
       if (payload.recurrence && values.weekday) {
@@ -1000,7 +1008,10 @@ $('quick').onsubmit = event => {
   run(async () => {
     const payload = quickAdd($('quick-title').value, base(), state.lists);
     const url = $('quick-url');
-    if (!url.disabled && url.value.trim()) payload.url = url.value.trim();
+    if (!url.disabled && url.value.trim()) {
+      payload.urls = [...taskUrls(payload), ...splitLines(url.value)];
+      delete payload.url;
+    }
     if (!payload.due && view === 'today') payload.due = base();
     if (!payload.due && view === 'tomorrow') payload.due = shift(base(), 1);
     payload.listId ||= currentList()?.id || currentFilter()?.listId || 'inbox';

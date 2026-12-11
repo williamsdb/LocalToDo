@@ -101,8 +101,15 @@ export function quickAdd(value, base, lists = []) {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     const marker = token[0];
-    if (i > 0 && !result.url && /^(?:https?:\/\/|evernote:)/i.test(token) && openableTaskUrl(token)) {
-      result.url = token;
+    if (i > 0 && /^(?:https?:\/\/|evernote:)/i.test(token) && openableTaskUrl(token)) {
+      if (result.urls) {
+        result.urls.push(token);
+      } else if (result.url) {
+        result.urls = [result.url, token];
+        delete result.url;
+      } else {
+        result.url = token;
+      }
       firstMarker ??= title.length;
       continue;
     }

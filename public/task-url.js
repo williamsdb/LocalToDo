@@ -1,4 +1,8 @@
-export const taskUrlLimit = 8192;
+const taskUrlLimit = 8192;
+
+export function taskUrls(task) {
+  return task.urls ?? (task.url ? [task.url] : []);
+}
 
 export function readTaskUrl(value) {
   if (typeof value !== 'string') return null;

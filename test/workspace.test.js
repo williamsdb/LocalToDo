@@ -174,6 +174,29 @@ test('RTM task URLs are imported and backfilled without overwriting or reviving 
     { title: 'Read', url, due: '2026-12-07', priority: 2 });
 });
 
+test('multiple task URLs can be added, updated and cleared on an imported task', () => {
+  const state = blank();
+  const base = '2026-12-06';
+  const first = 'https://example.com/a,b';
+  const second = 'evernote:///view/123';
+  const backup = { lists: [], tasks: [{ id: '1', name: 'Read', url: first }] };
+  importRTM(state, backup);
+  const [task] = state.tasks;
+  const { urls } = quickAdd('Read tomorrow ' + first + ' ' + second, base);
+  assert.deepEqual(urls, [first, second]);
+  updateTask(state, { urls }, base, task);
+  assert.deepEqual(task.urls, [first, second]);
+  assert.equal(task.url, first);
+  assert.throws(() => updateTask(state, { urls: [first, 'invalid'] }, base, task), /complete URLs/);
+  assert.deepEqual(task.urls, [first, second]);
+  updateTask(state, { url: 'https://example.org' }, base, task);
+  assert.deepEqual(task.urls, ['https://example.org', second]);
+  updateTask(state, { urls: [] }, base, task);
+  assert.equal(importRTM(state, backup).restoredUrls, 0);
+  assert.deepEqual(task.urls, []);
+  assert.equal(task.url, null);
+});
+
 test('sidebar and task group ordering ignores leading emoji without changing displayed names', () => {
   const names = ['📥 Zebra', '🇬🇧 🇮🇪 Beta', '👩🏽‍💻 Alpha', 'Inbox', '1️⃣  Home', '🎉', '🌱Delta'];
   const lists = names.map(name => ({ name }));

@@ -59,11 +59,11 @@
       <form id="quick" class="quick">
         <button class="icon" type="button" id="focus-add" aria-label="Focus task entry">+</button>
         <input id="quick-title" aria-label="New task" placeholder="Add a task… e.g. Call Alex tom !1" autocomplete="off" required maxlength="260">
-        <button class="quiet" id="quick-url-toggle" type="button" aria-expanded="false" aria-controls="quick-url-field">URL</button>
+        <button class="quiet" id="quick-url-toggle" type="button" aria-expanded="false" aria-controls="quick-url-field">URLs</button>
         <button class="primary" type="submit">Add task</button>
         <label class="quick-url-field" id="quick-url-field" hidden>
-          Task URL
-          <input id="quick-url" type="url" inputmode="url" autocomplete="off" placeholder="https://example.com" maxlength="8192" disabled>
+          Task URLs (one per line)
+          <textarea id="quick-url" rows="2" autocomplete="off" placeholder="https://example.com" disabled></textarea>
         </label>
       </form>
       <div class="task-tools">

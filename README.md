@@ -133,7 +133,7 @@ Back up the database with SQLite's online backup command, or stop the service be
 ### Everyday use
 
 - Select one or more task checkboxes, then press **C** to complete, **1**, **2** or **3** to set priority, or **4** to clear priority. The selection toolbar provides the same actions for touch screens.
-- Use **URL** beside quick entry or paste a link after the task title in Smart Add. Edit the saved link under **Task URL** in task details.
+- Use **URLs** beside quick entry to enter one link per line, or paste links separated by spaces after the task title in Smart Add. Open saved links or edit them under **Task URLs** in task details.
 - Select dated, active tasks and press **P** or choose **Postpone** in the toolbar. Pick a preset or enter an interval like `3 weeks`. **Shift+P** postpones by one day. Dates move from their existing due dates, with overdue results brought forward to today.
 - Empty ordinary lists are hidden in the sidebar. Use **Show empty lists** to access them.
 - Press **N** or **T** to focus quick entry and **/** to search. **Esc** closes task details.
@@ -161,7 +161,7 @@ curl --fail-with-body https://todo.example.com/api/tasks \
   --data '{"title":"Renew passport","due":"tom"}'
 ```
 
-The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `url`, `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
+The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `urls` (array of URL strings), `url` (single URL), `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

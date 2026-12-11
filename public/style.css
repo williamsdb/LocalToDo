@@ -169,9 +169,9 @@ dialog::backdrop{background:var(--backdrop)}
 
 .quick{flex-wrap:wrap}
 .quick-url-field{flex:1 0 100%;display:grid;gap:4px;padding:4px 6px;font-size:.875rem;color:var(--sub)}
-.quick .quick-url-field input{border:1px solid var(--line);padding:8px 10px}
-.quick .quick-url-field input:focus-visible{outline:2px solid var(--accent)}
-.task-link{color:var(--accent);justify-self:start;font-size:.875rem}
+.quick .quick-url-field textarea{border:1px solid var(--line);padding:8px 10px}
+.quick .quick-url-field textarea:focus-visible{outline:2px solid var(--accent)}
+.task-link{color:var(--accent);justify-self:start;font-size:.875rem;min-width:0;max-width:100%;overflow-wrap:anywhere}
 
 @media(max-width:660px), (pointer:coarse){
   /* Keep mobile Safari from zooming the page when a form control receives focus. */
