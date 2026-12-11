@@ -1,7 +1,7 @@
 import { treeRows, withUndatedDescendants } from './task-tree.js';
 import { sortLists } from './list-order.js';
 import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
-import { openableTaskUrl, taskUrls } from './task-url.js';
+import { openableTaskUrl, taskUrlLimit, taskUrls } from './task-url.js';
 
 const $ = id => document.getElementById(id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -570,6 +570,28 @@ function splitLines(value) {
   return value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 }
 
+function taskUrlField(url, index) {
+  const label = index === 1 ? 'Task URL' : 'Task URL ' + index;
+  const link = openableTaskUrl(url);
+  return '<div class="task-url-row">' +
+    field(label, '<input type="url" name="urls" inputmode="url" autocomplete="off" maxlength="' +
+      taskUrlLimit + '" placeholder="https://example.com" value="' + escape(url) + '">') +
+    (link ? '<a class="task-link" target="_blank" rel="noopener noreferrer" href="' + escape(link) +
+      '" aria-label="Click here to open link ' + index + '">click here to open link</a>' : '') +
+    '</div>';
+}
+
+function renderTaskUrlFields(container, urls = []) {
+  container.innerHTML = (urls.length ? urls : ['']).map((url, index) => taskUrlField(url, index + 1)).join('') +
+    '<button class="quiet add-task-url" type="button" aria-label="Add another URL">+</button>';
+  const add = container.lastElementChild;
+  add.onclick = () => {
+    const index = container.querySelectorAll('input').length + 1;
+    add.insertAdjacentHTML('beforebegin', taskUrlField('', index));
+    add.previousElementSibling.querySelector('input').focus();
+  };
+}
+
 function renderDetails() {
   detailsRefreshPending = false;
   const panel = $('details');
@@ -577,7 +599,6 @@ function renderDetails() {
   panel.hidden = !task;
   if (!task) return;
   const repeat = task.recurrence;
-  const urls = taskUrls(task);
   const parent = state.tasks.find(item => item.id === task.parentId);
   const children = state.tasks.filter(item => item.parentId === task.id);
   panel.innerHTML = '<div class="detail-header"><h2>Task details</h2><button class="icon" id="close-detail" aria-label="Close task details">×</button></div>' +
@@ -607,13 +628,7 @@ function renderDetails() {
         String(repeat?.ordinal ?? 1)) + '</select>') + '</div></div>' +
     (task.importedRepeat ? '<p class="hint">Review imported repeat rule: ' + escape(task.importedRepeat) + '</p>' : '') +
     field('Tags', '<textarea name="tags" rows="1" placeholder="One tag per line">' + escape((task.tags ?? []).join('\n')) + '</textarea>') +
-    field('Task URLs (one per line)', '<textarea name="urls" rows="2" placeholder="https://example.com">' +
-      escape(urls.join('\n')) + '</textarea>') +
-    urls.map(url => {
-      const link = openableTaskUrl(url);
-      return link ? '<a class="task-link" target="_blank" rel="noopener noreferrer" href="' + escape(link) + '">' +
-        escape(url) + '</a>' : '';
-    }).join('') +
+    '<div class="task-url-fields" id="detail-url-fields"></div>' +
     field('Notes', '<textarea name="notes" rows="3">' + escape(task.notes) + '</textarea>') +
     '<div class="action-row"><button class="primary" type="submit">Save changes</button>' +
     '<button type="button" class="danger" id="delete-task">Delete</button></div></form>' +
@@ -623,6 +638,7 @@ function renderDetails() {
     (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
     '</section>';
   const edit = $('edit-task');
+  renderTaskUrlFields($('detail-url-fields'), taskUrls(task));
   const { mode, unit, weekday, due } = edit.elements;
   const picker = $('task-due-picker');
   due.addEventListener('input', () => { picker.value = dateInput(due.value, base()) ?? ''; });
@@ -644,7 +660,7 @@ function renderDetails() {
     const values = formValues(event.currentTarget);
     const payload = { title: values.title, due: values.due, listId: values.listId ?? task.listId,
       notes: values.notes, priority: Number(values.priority), tags: splitLines(values.tags) };
-    if (values.urls !== initial.urls) payload.urls = splitLines(values.urls);
+    if (JSON.stringify(values.urls) !== JSON.stringify(initial.urls)) payload.urls = values.urls;
     if (values.mode || task.recurrence) {
       payload.recurrence = values.mode ? { mode: values.mode, unit: values.unit, interval: Number(values.interval) } : null;
       if (payload.recurrence && values.weekday) {
@@ -690,7 +706,12 @@ function closeDetail() {
   (opener ?? $('quick-title')).focus();
 }
 
-function formValues(form) { return Object.fromEntries(new FormData(form)); }
+function formValues(form) {
+  const data = new FormData(form);
+  const values = Object.fromEntries(data);
+  if (data.has('urls')) values.urls = data.getAll('urls').map(url => url.trim()).filter(Boolean);
+  return values;
+}
 
 function canRefreshDetails() {
   const edit = $('edit-task');
@@ -971,15 +992,17 @@ $('manage-lists').onclick = manageLists;
 $('new-filter').onclick = () => filterDialog();
 $('edit-view').onclick = () => currentFilter() ? filterDialog(currentFilter()) : listDialog(currentList());
 bindSmartAdd($('quick-title'));
+const quickUrlFields = $('quick-url-field');
+renderTaskUrlFields(quickUrlFields);
 function showQuickUrl(show) {
-  $('quick-url-field').hidden = !show;
-  $('quick-url').disabled = !show;
+  quickUrlFields.hidden = !show;
+  quickUrlFields.disabled = !show;
   $('quick-url-toggle').setAttribute('aria-expanded', String(show));
 }
 $('quick-url-toggle').onclick = () => {
-  const show = $('quick-url-field').hidden;
+  const show = quickUrlFields.hidden;
   showQuickUrl(show);
-  if (show) $('quick-url').focus();
+  if (show) quickUrlFields.querySelector('input').focus();
 };
 $('focus-add').onclick = () => $('quick-title').focus();
 bindTaskSwipes($('task-list'));
@@ -1007,9 +1030,9 @@ $('quick').onsubmit = event => {
   event.preventDefault();
   run(async () => {
     const payload = quickAdd($('quick-title').value, base(), state.lists);
-    const url = $('quick-url');
-    if (!url.disabled && url.value.trim()) {
-      payload.urls = [...taskUrls(payload), ...splitLines(url.value)];
+    const { urls } = formValues(event.currentTarget);
+    if (urls?.length) {
+      payload.urls = [...taskUrls(payload), ...urls];
       delete payload.url;
     }
     if (!payload.due && view === 'today') payload.due = base();
@@ -1017,7 +1040,7 @@ $('quick').onsubmit = event => {
     payload.listId ||= currentList()?.id || currentFilter()?.listId || 'inbox';
     await api('tasks', 'POST', payload);
     $('quick-title').value = '';
-    url.value = '';
+    renderTaskUrlFields(quickUrlFields);
     showQuickUrl(false);
     $('quick-title').focus();
     notice('Task added.');

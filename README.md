@@ -133,7 +133,7 @@ Back up the database with SQLite's online backup command, or stop the service be
 ### Everyday use
 
 - Select one or more task checkboxes, then press **C** to complete, **1**, **2** or **3** to set priority, or **4** to clear priority. The selection toolbar provides the same actions for touch screens.
-- Use **URLs** beside quick entry to enter one link per line, or paste links separated by spaces after the task title in Smart Add. Open saved links or edit them under **Task URLs** in task details.
+- Use **URLs** beside quick entry, then select **+** for each additional link. You can also paste space-separated links after the task title in Smart Add. In task details, edit each URL in its own box or use the link beneath it to open it.
 - Select dated, active tasks and press **P** or choose **Postpone** in the toolbar. Pick a preset or enter an interval like `3 weeks`. **Shift+P** postpones by one day. Dates move from their existing due dates, with overdue results brought forward to today.
 - Empty ordinary lists are hidden in the sidebar. Use **Show empty lists** to access them.
 - Press **N** or **T** to focus quick entry and **/** to search. **Esc** closes task details.
