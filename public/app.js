@@ -648,6 +648,10 @@ function renderDetails() {
   renderTaskUrlFields($('detail-url-fields'), taskUrls(task));
   const { mode, unit, weekday, due } = edit.elements;
   const picker = $('task-due-picker');
+  picker.addEventListener('click', () => {
+    try { picker.showPicker?.(); }
+    catch { /* Let the native date control handle the click. */ }
+  });
   due.addEventListener('input', () => { picker.value = dateInput(due.value, base()) ?? ''; });
   picker.addEventListener('change', () => { due.value = picker.value; });
   function repeatFields() {
