@@ -265,14 +265,24 @@ test('task tree collapses nested branches and preserves subtasks whose parents a
 });
 
 test('date views can reveal undated children without surfacing unrelated undated tasks', async () => {
-  const { treeRows, withUndatedDescendants } = await import('../public/task-tree.js');
+  const { treeRows, withContextDescendants } = await import('../public/task-tree.js');
   const parent = { id: 'tomorrow' };
   const child = { id: 'child', parentId: parent.id };
   const grandchild = { id: 'grandchild', parentId: child.id };
   const unrelated = { id: 'unrelated', parentId: 'outside' };
   const undated = new Map([[parent.id, [child]], [child.id, [grandchild]], ['outside', [unrelated]]]);
-  const branch = withUndatedDescendants([parent], undated);
+  const branch = withContextDescendants([parent], undated);
   assert.deepEqual(treeRows(branch, () => false).map(row => row.task.id), [parent.id]);
   assert.deepEqual(treeRows(branch, () => true).map(row => [row.task.id, row.depth]),
     [[parent.id, 0], [child.id, 1], [grandchild.id, 2]]);
+});
+
+test('matching subtasks share their matching ancestor’s search group', async () => {
+  const { searchBranchRoot } = await import('../public/task-tree.js');
+  const parent = { id: 'parent', due: '2026-12-14' };
+  const child = { id: 'child', parentId: 'parent' };
+  const grandchild = { id: 'grandchild', parentId: 'child', due: '2026-12-15' };
+  const byId = new Map([parent, child, grandchild].map(task => [task.id, task]));
+  assert.equal(searchBranchRoot(grandchild, new Set(['parent', 'grandchild']), byId, () => true), parent);
+  assert.equal(searchBranchRoot(grandchild, new Set(['grandchild']), byId, () => true), grandchild);
 });

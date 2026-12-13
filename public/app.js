@@ -1,4 +1,4 @@
-import { treeRows, withUndatedDescendants } from './task-tree.js';
+import { searchBranchRoot, treeRows, withContextDescendants } from './task-tree.js';
 import { sortLists } from './list-order.js';
 import { dateInput, dateOptions, matchesDate, postponedDue, postponeInterval, quickAdd, shift, smartSuggestions, today, validDate } from './dates.js';
 import { openableTaskUrl, taskUrlLimit, taskUrls } from './task-url.js';
@@ -363,13 +363,14 @@ function bindTaskSwipes(container) {
   }, true);
 }
 
-function dueDateGroups(tasks, now) {
+function dueDateGroups(tasks, now, groupTask = task => task) {
   const tomorrow = shift(now, 1);
   const groups = new Map([['Overdue', []], ['Today', []], ['Tomorrow', []], ['Upcoming', []],
     ['No due date', []], ['Completed', []]]);
   for (const task of tasks) {
-    const group = task.completedAt ? 'Completed' : !task.due ? 'No due date' : task.due < now ? 'Overdue' :
-      task.due === now ? 'Today' : task.due === tomorrow ? 'Tomorrow' : 'Upcoming';
+    const { completedAt, due } = groupTask(task);
+    const group = completedAt ? 'Completed' : !due ? 'No due date' : due < now ? 'Overdue' :
+      due === now ? 'Today' : due === tomorrow ? 'Tomorrow' : 'Upcoming';
     groups.get(group).push(task);
   }
   return [...groups];
@@ -393,12 +394,17 @@ function renderTasks() {
     (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.priority || 4) - (b.priority || 4) ||
     a.title.localeCompare(b.title));
   const groupedByList = $('group-by').value === 'list';
-  const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base());
+  const searching = !!$('search').value.trim();
   const showUndatedChildren = ['today', 'tomorrow', 'week', 'overdue'].includes(view) &&
-    dateType === 'any' && !$('search').value.trim();
-  const hierarchical = groupedByList || showUndatedChildren;
+    dateType === 'any' && !searching;
+  const showContext = searching || showUndatedChildren;
+  const hierarchical = groupedByList || showContext;
+  const matchingIds = new Set(visible.map(task => task.id));
+  const resultStatus = globalSearch() ? searchStatus : status;
+  const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base(),
+    searching ? task => searchBranchRoot(task, matchingIds, byId, parent => fitsStatus(parent, resultStatus)) : undefined);
   const progress = new Map();
-  const undatedByParent = new Map();
+  const contextByParent = new Map();
   if (hierarchical) {
     for (const task of state.tasks) {
       const { parentId, completedAt } = task;
@@ -407,23 +413,24 @@ function renderTasks() {
       tally.total++;
       if (completedAt) tally.done++;
       progress.set(parentId, tally);
-      if (showUndatedChildren && !task.due && fitsStatus(task, status)) {
-        if (!undatedByParent.has(parentId)) undatedByParent.set(parentId, []);
-        undatedByParent.get(parentId).push(task);
+      if ((searching || (showUndatedChildren && !task.due)) &&
+          !matchingIds.has(task.id) && fitsStatus(task, resultStatus)) {
+        if (!contextByParent.has(parentId)) contextByParent.set(parentId, []);
+        contextByParent.get(parentId).push(task);
       }
     }
   }
   const filtered = filteredTree();
   const sections = groups.filter(([, tasks]) => tasks.length).map(([name, tasks]) => {
     if (!hierarchical) return [name, tasks.map(task => ({ task }))];
-    const branchTasks = showUndatedChildren ? withUndatedDescendants(tasks, undatedByParent) : tasks;
-    const dateAncestors = new Set();
-    if (showUndatedChildren) {
+    const branchTasks = showContext ? withContextDescendants(tasks, contextByParent) : tasks;
+    const matchingAncestors = new Set();
+    if (showContext) {
       const branchIds = new Set(branchTasks.map(task => task.id));
       for (const task of tasks) {
         let parentId = task.parentId;
-        while (branchIds.has(parentId) && !dateAncestors.has(parentId)) {
-          dateAncestors.add(parentId);
+        while (branchIds.has(parentId) && !matchingAncestors.has(parentId)) {
+          matchingAncestors.add(parentId);
           parentId = byId.get(parentId)?.parentId;
         }
       }
@@ -431,7 +438,7 @@ function renderTasks() {
     return [name, treeRows(branchTasks, id => {
       if (!filtered) return expandedBranches.has(id);
       return filteredBranchChoices.get(id) ??
-        (!showUndatedChildren || dateAncestors.has(id) || expandedBranches.has(id));
+        (!showContext || matchingAncestors.has(id) || expandedBranches.has(id));
     })];
   });
   const visibleIds = new Set(sections.flatMap(([, rows]) => rows.map(({ task }) => task.id)));
@@ -1009,6 +1016,7 @@ bindTaskSwipes($('task-list'));
 $('theme').onchange = () => { applyTheme(); savePreferences(); };
 darkSystem.addEventListener('change', applyTheme);
 $('search').oninput = $('search-scope').onchange = () => {
+  filteredBranchChoices.clear();
   savePreferences();
   render(false);
 };

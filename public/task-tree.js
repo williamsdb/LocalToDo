@@ -26,11 +26,11 @@ export function treeRows(tasks, isExpanded) {
   return rows;
 }
 
-export function withUndatedDescendants(matches, undatedByParent) {
+export function withContextDescendants(matches, childrenByParent) {
   const branchTasks = [...matches];
   const included = new Set(matches.map(task => task.id));
   for (const task of branchTasks) {
-    for (const child of undatedByParent.get(task.id) ?? []) {
+    for (const child of childrenByParent.get(task.id) ?? []) {
       if (!included.has(child.id)) {
         included.add(child.id);
         branchTasks.push(child);
@@ -38,4 +38,16 @@ export function withUndatedDescendants(matches, undatedByParent) {
     }
   }
   return branchTasks;
+}
+
+export function searchBranchRoot(task, matchingIds, byId, inScope) {
+  let root = task;
+  const seen = new Set([task.id]);
+  let parent = byId.get(task.parentId);
+  while (parent && !seen.has(parent.id) && inScope(parent)) {
+    seen.add(parent.id);
+    if (matchingIds.has(parent.id)) root = parent;
+    parent = byId.get(parent.parentId);
+  }
+  return root;
 }

@@ -196,7 +196,9 @@ const server = createServer(async (request, response) => {
       response.setHeader('WWW-Authenticate', 'Basic realm="LocalToDo", charset="UTF-8"');
       return send(401, { error: 'Sign in to LocalToDo.' });
     } else {
-      check(request.headers['sec-fetch-site'] !== 'cross-site', 'Open LocalToDo directly.', 403);
+      // A login redirect can mark the return to the app as cross-site.
+      const appPage = path === '/' && method === 'GET';
+      check(appPage || request.headers['sec-fetch-site'] !== 'cross-site', 'Open LocalToDo directly.', 403);
     }
     if (assets.has(path) && ['GET', 'HEAD'].includes(method)) {
       const asset = assets.get(path);
