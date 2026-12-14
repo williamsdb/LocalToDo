@@ -93,8 +93,8 @@ h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.06em;margin:0
 .detail-header,.dialog-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
 .detail-header h2,.dialog-header h2{margin:0;font-size:1.25rem;letter-spacing:-.03em}
 #close-dialog{min-width:44px;min-height:44px;touch-action:manipulation}
-.fields{display:grid;gap:12px}
-.fields label{display:grid;gap:4px;font-size:.875rem;font-weight:650;color:var(--sub)}
+.fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.fields label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:.875rem;font-weight:650;color:var(--sub)}
 .fields input,.fields textarea,.fields select{color:var(--ink);font-weight:450}
 .due-field{display:grid;gap:4px}
 .due-control{position:relative}
@@ -122,7 +122,7 @@ dialog::backdrop{background:var(--backdrop)}
 @media(max-width:960px){
   .workspace{grid-template-columns:205px minmax(0,1fr)}
   .top{grid-template-columns:180px minmax(0,1fr) auto}
-  .details{position:fixed;inset:var(--header) 0 0 auto;width:min(400px,100%);z-index:2;box-shadow:-10px 0 30px #17365a25;overflow:auto}
+  .details{position:fixed;inset:var(--header) 0 0 auto;width:min(400px,100%);z-index:2;box-shadow:-10px 0 30px #17365a25;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y pinch-zoom}
 }
 @media(max-width:660px){
   :root{--header:112px}
@@ -137,7 +137,8 @@ dialog::backdrop{background:var(--backdrop)}
   .sidebar{position:fixed;z-index:2;inset:var(--header) auto 0 0;width:min(285px,86vw);overflow-y:auto;box-shadow:8px 0 25px #18365424;display:none}
   .sidebar.open{display:block}
   .main{padding:24px 14px}
-  .details{inset:0 0 0 auto;padding:18px}
+  :root:has(.details:not([hidden])){overflow-x:clip;overscroll-behavior-x:none}
+  .details{inset:0;width:auto;padding:18px}
   .task-row{padding:0 7px}
   .page-heading{margin-bottom:18px}
   .task-tools{gap:6px}
@@ -168,8 +169,8 @@ dialog::backdrop{background:var(--backdrop)}
 .postpone-options button:hover,.postpone-options button:focus-visible{background:var(--active)}
 
 .quick{flex-wrap:wrap}
-.task-url-fields{display:grid;gap:8px}
-.task-url-row,.quick-url-field label{display:grid;gap:4px}
+.task-url-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.task-url-row,.quick-url-field label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .add-task-url{justify-self:start;padding:3px 10px}
 .quick-url-field{flex:1 0 100%;min-width:0;margin:0;border:0;padding:4px 6px;font-size:.875rem;color:var(--sub)}
 .quick .quick-url-field input{border:1px solid var(--line);padding:8px 10px}
