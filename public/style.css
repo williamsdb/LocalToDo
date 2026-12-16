@@ -210,3 +210,6 @@ dialog::backdrop{background:var(--backdrop)}
 .task-row[data-depth="4"]{--depth:4}
 @media(max-width:660px){.task-row[data-depth]{--indent-step:12px;gap:3px}}
 @media(prefers-reduced-motion:reduce){.branch-toggle span{transition:none}}
+
+.detail-task-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.detail-task-actions button{max-width:100%;text-align:start;overflow-wrap:anywhere}

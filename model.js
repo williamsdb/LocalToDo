@@ -63,6 +63,14 @@ export function updateTask(state, input, base, existing) {
     id: id(), title: '', listId: 'inbox', parentId: null, due: null, recurrence: null,
     notes: '', priority: 0, completedAt: null, createdAt: new Date().toISOString()
   };
+  const branch = descendants(state, task.id);
+  const parentId = 'parentId' in input ? input.parentId : task.parentId;
+  const parent = state.tasks.find(item => item.id === parentId);
+  if (parentId != null && parentId !== task.parentId) {
+    check(parent && !parent.completedAt, 'Choose an active parent task.');
+    check(parent.id !== task.id && !branch.some(item => item.id === parent.id),
+      'A task cannot move under itself or one of its subtasks.');
+  }
   const { title = task.title, due = task.due, listId = task.listId, notes = task.notes,
     priority = task.priority } = input;
   task.title = label(title, 'Task');
@@ -109,17 +117,12 @@ export function updateTask(state, input, base, existing) {
   } else if (task.recurrence && task.recurrence.weekday == null && previousDue !== task.due && task.recurrence.mode === 'every') {
     task.recurrence.anchor = Number(task.due?.slice(-2)) || null;
   }
-  if (!existing && input.parentId != null) {
-    const parent = state.tasks.find(item => item.id === input.parentId);
-    check(parent && !parent.completedAt, 'Choose an active parent task.');
-    task.parentId = parent.id;
-    task.listId = parent.listId;
+  if (parent && parentId === task.parentId) {
+    check(parent.listId === listId, 'Move the parent to move its subtasks.');
   }
-  if (existing?.parentId) {
-    const parent = state.tasks.find(item => item.id === existing.parentId);
-    check(!parent || parent.listId === listId, 'Move the parent to move its subtasks.');
-  }
-  for (const descendant of descendants(state, task.id)) descendant.listId = task.listId;
+  task.parentId = parentId ?? null;
+  if (parent) task.listId = parent.listId;
+  for (const descendant of branch) descendant.listId = task.listId;
   if (!existing) state.tasks.push(task);
   return task;
 }

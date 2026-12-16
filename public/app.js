@@ -19,7 +19,7 @@ const darkSystem = matchMedia('(prefers-color-scheme: dark)');
 let state = { tasks: [], lists: [], filters: [], zone: 'Europe/London' };
 let view = 'all';
 let status = 'active';
-let searchStatus = 'all';
+let searchStatus = 'active';
 let dateType = 'any';
 let filterDate = '';
 let selected = null;
@@ -41,7 +41,9 @@ const listOptions = (selected, all = false) => options([
   ...(all ? [['', 'Any list']] : []), ...sortLists(state.lists).map(list => [list.id, list.name])
 ], selected);
 const dateSelection = selected => options(Object.entries(dateOptions), selected);
-const globalSearch = () => $('search-scope').value === 'all' && !!$('search').value.trim();
+const searching = () => !!$('search').value.trim();
+const globalSearch = () => $('search-scope').value === 'all' && searching();
+const taskStatus = () => searching() ? searchStatus : status;
 
 function applyTheme() {
   const theme = $('theme').value;
@@ -60,7 +62,8 @@ function restorePreferences() {
     if (Object.hasOwn(dateOptions, saved.dateType)) dateType = saved.dateType;
     if (validDate(saved.filterDate)) filterDate = saved.filterDate;
     showEmptyLists = saved.showEmptyLists === true;
-    if (['active', 'done', 'all'].includes(saved.searchStatus)) searchStatus = saved.searchStatus;
+    // Older versions saved "all" automatically, so start those searches with the new default.
+    if (['active', 'done', 'all'].includes(saved.searchResultStatus)) searchStatus = saved.searchResultStatus;
     $('search-scope').value = saved.searchScope === 'view' ? 'view' : 'all';
     if (['light', 'dark', 'system'].includes(saved.theme)) $('theme').value = saved.theme;
     if (Array.isArray(saved.expandedBranches)) {
@@ -76,7 +79,7 @@ function savePreferences() {
   try {
     localStorage.setItem(preferencesKey, JSON.stringify({
       view, status, dateType, filterDate, showEmptyLists,
-      grouping: $('group-by').value, search: $('search').value, searchStatus,
+      grouping: $('group-by').value, search: $('search').value, searchResultStatus: searchStatus,
       searchScope: $('search-scope').value, theme: $('theme').value, expandedBranches: [...expandedBranches]
     }));
   } catch { /* Preferences still apply for this open page. */ }
@@ -389,20 +392,20 @@ function filteredTree() {
 
 function renderTasks() {
   const byId = new Map(state.tasks.map(task => [task.id, task]));
-  const visible = globalSearch() ? visibleTasks('all', searchStatus, true) : visibleTasks(view, status, true);
+  const resultStatus = taskStatus();
+  const visible = visibleTasks(globalSearch() ? 'all' : view, resultStatus, true);
   visible.sort((a, b) => Number(!!a.completedAt) - Number(!!b.completedAt) ||
     (a.due ?? '9999').localeCompare(b.due ?? '9999') || (a.priority || 4) - (b.priority || 4) ||
     a.title.localeCompare(b.title));
   const groupedByList = $('group-by').value === 'list';
-  const searching = !!$('search').value.trim();
+  const hasSearch = searching();
   const showUndatedChildren = ['today', 'tomorrow', 'week', 'overdue'].includes(view) &&
-    dateType === 'any' && !searching;
-  const showContext = searching || showUndatedChildren;
+    dateType === 'any' && !hasSearch;
+  const showContext = hasSearch || showUndatedChildren;
   const hierarchical = groupedByList || showContext;
   const matchingIds = new Set(visible.map(task => task.id));
-  const resultStatus = globalSearch() ? searchStatus : status;
   const groups = groupedByList ? listGroups(visible) : dueDateGroups(visible, base(),
-    searching ? task => searchBranchRoot(task, matchingIds, byId, parent => fitsStatus(parent, resultStatus)) : undefined);
+    hasSearch ? task => searchBranchRoot(task, matchingIds, byId, parent => fitsStatus(parent, resultStatus)) : undefined);
   const progress = new Map();
   const contextByParent = new Map();
   if (hierarchical) {
@@ -413,7 +416,7 @@ function renderTasks() {
       tally.total++;
       if (completedAt) tally.done++;
       progress.set(parentId, tally);
-      if ((searching || (showUndatedChildren && !task.due)) &&
+      if ((hasSearch || (showUndatedChildren && !task.due)) &&
           !matchingIds.has(task.id) && fitsStatus(task, resultStatus)) {
         if (!contextByParent.has(parentId)) contextByParent.set(parentId, []);
         contextByParent.get(parentId).push(task);
@@ -465,7 +468,7 @@ function render(full = true) {
   }).format(new Date());
   $('edit-view').hidden = searchingAll || !(filter || list);
   for (const tab of document.querySelectorAll('[data-status]')) {
-    tab.setAttribute('aria-pressed', tab.dataset.status === (searchingAll ? searchStatus : status));
+    tab.setAttribute('aria-pressed', tab.dataset.status === taskStatus());
   }
   $('date-filter').innerHTML = dateSelection(dateType);
   $('date-filter').hidden = searchingAll;
@@ -599,6 +602,46 @@ function renderTaskUrlFields(container, urls = []) {
   };
 }
 
+function openMoveTask(task) {
+  const byId = new Map(state.tasks.map(item => [item.id, item]));
+  const parent = byId.get(task.parentId);
+  const excluded = new Set([task.id]);
+  const children = new Map();
+  for (const item of state.tasks) {
+    if (!children.has(item.parentId)) children.set(item.parentId, []);
+    children.get(item.parentId).push(item.id);
+  }
+  for (const id of excluded) {
+    for (const childId of children.get(id) ?? []) excluded.add(childId);
+  }
+  const candidates = state.tasks.filter(item => !item.completedAt && item.id !== task.parentId && !excluded.has(item.id))
+    .map(item => [item.id, [listById(item.listId)?.name, parentPath(item, byId), item.title].filter(Boolean).join(' / ')])
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const actions = [['', 'Choose a destination']];
+  if (parent?.parentId && !byId.get(parent.parentId)?.completedAt) actions.push(['up', 'Move up one level']);
+  if (task.parentId) actions.push(['top', 'Make top-level']);
+  openDialog('Move task',
+    '<p class="hint">' + escape(task.title) + '</p>' +
+    field('Find a parent task', '<input type="search" id="parent-search" placeholder="Search by task or list">') +
+    field('Destination', '<select name="destination" required>' + options([...actions, ...candidates], '') + '</select>'),
+    async form => {
+      const destination = form.elements.destination.value;
+      const parentId = destination === 'top' ? null : destination === 'up' ? parent.parentId : destination;
+      const edit = $('edit-task');
+      const hasDraft = edit.dataset.initialValues !== JSON.stringify(formValues(edit)) || $('subtask-title')?.value;
+      if (hasDraft && !confirm('Move this task and discard your unsaved changes?')) return;
+      await api('tasks/' + task.id, 'PATCH', { parentId });
+      $('dialog').close();
+      notice('Task moved.');
+    }, 'Move task');
+  const search = $('parent-search');
+  const destination = search.form.elements.destination;
+  search.oninput = () => {
+    const query = search.value.trim().toLowerCase();
+    destination.innerHTML = options([...actions, ...candidates.filter(([, name]) => name.toLowerCase().includes(query))], '');
+  };
+}
+
 function renderDetails() {
   detailsRefreshPending = false;
   const panel = $('details');
@@ -609,7 +652,9 @@ function renderDetails() {
   const parent = state.tasks.find(item => item.id === task.parentId);
   const children = state.tasks.filter(item => item.parentId === task.id);
   panel.innerHTML = '<div class="detail-header"><h2>Task details</h2><button class="icon" id="close-detail" aria-label="Close task details">×</button></div>' +
+    '<div class="detail-task-actions">' +
     (parent ? '<button class="quiet" data-open="' + escape(parent.id) + '">Parent · ' + escape(parent.title) + '</button>' : '') +
+    '<button class="quiet" type="button" id="move-task">Move task</button></div>' +
     '<form id="edit-task" class="fields">' +
     field('Task name', '<input name="title" required maxlength="240" value="' + escape(task.title) + '">') +
     field('List', '<select name="listId"' + (task.parentId ? ' disabled' : '') + '>' + listOptions(task.listId) + '</select>') +
@@ -666,6 +711,7 @@ function renderDetails() {
   const initial = formValues(edit);
   edit.dataset.initialValues = JSON.stringify(initial);
   $('close-detail').onclick = closeDetail;
+  $('move-task').onclick = () => openMoveTask(task);
   $('edit-task').onsubmit = event => {
     event.preventDefault();
     const values = formValues(event.currentTarget);
@@ -1063,7 +1109,7 @@ document.addEventListener('click', event => {
   if (!button) return;
   if (button.dataset.view) showView(button.dataset.view);
   if (button.dataset.status) {
-    if (globalSearch()) searchStatus = button.dataset.status;
+    if (searching()) searchStatus = button.dataset.status;
     else status = button.dataset.status;
     savePreferences();
     render(false);

@@ -286,3 +286,21 @@ test('matching subtasks share their matching ancestor’s search group', async (
   assert.equal(searchBranchRoot(grandchild, new Set(['parent', 'grandchild']), byId, () => true), parent);
   assert.equal(searchBranchRoot(grandchild, new Set(['grandchild']), byId, () => true), grandchild);
 });
+
+test('moving tasks reparents the entire branch and rejects cycles', () => {
+  const state = blank();
+  state.lists.push({ id: 'travel', name: 'Travel' });
+  const base = '2026-12-16';
+  const parent = updateTask(state, { title: 'Parent', listId: 'travel' }, base);
+  const task = updateTask(state, { title: 'Task' }, base);
+  const child = updateTask(state, { title: 'Child', parentId: task.id }, base);
+  updateTask(state, { parentId: parent.id }, base, task);
+  assert.equal(task.parentId, parent.id);
+  assert.equal(child.listId, 'travel');
+  assert.throws(() => updateTask(state, { parentId: child.id }, base, task), /cannot move/);
+  assert.equal(task.parentId, parent.id);
+  updateTask(state, { parentId: null }, base, task);
+  assert.equal(task.parentId, null);
+  assert.equal(task.listId, 'travel');
+  assert.equal(child.parentId, task.id);
+});
