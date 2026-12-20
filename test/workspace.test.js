@@ -44,6 +44,8 @@ test('completing and reopening a recurring parent preserves its subtask chain', 
   const parent = updateTask(state, { title: 'Renew', due: base,
     recurrence: { mode: 'every', interval: 1, unit: 'month' } }, base);
   const child = updateTask(state, { title: 'Confirm', parentId: parent.id }, base);
+  parent.postponeCount = 2;
+  child.postponeCount = 1;
   complete(state, parent, true, base);
   complete(state, parent, true, base);
   const [, , next, nextChild] = state.tasks;
@@ -51,6 +53,10 @@ test('completing and reopening a recurring parent preserves its subtask chain', 
   assert.ok(child.completedAt);
   assert.equal(nextChild.parentId, next.id);
   assert.equal(nextChild.completedAt, null);
+  assert.equal(parent.postponeCount, 2);
+  assert.equal(child.postponeCount, 1);
+  assert.equal(next.postponeCount, 0);
+  assert.equal(nextChild.postponeCount, 0);
   assert.equal(next.due, '2026-02-28');
   assert.equal(nextDue(next.due, next.recurrence, base), '2026-03-31');
   complete(state, parent, false, base);

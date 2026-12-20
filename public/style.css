@@ -114,6 +114,11 @@ h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.06em;margin:0
 .subtask-line .toggle{width:36px}
 .subtask-line button{text-align:left;overflow-wrap:anywhere;min-width:0}
 .subtask-form{display:flex;gap:6px;margin:10px 0}
+.task-stats{margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
+.task-stats summary{cursor:pointer;font-weight:650}
+.task-stats dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:.875rem}
+.task-stats dt{color:var(--sub)}
+.task-stats dd{margin:0}
 .hint{font-size:.875rem;color:var(--sub);margin:0}
 dialog{background:var(--surface);border:1px solid var(--line);border-radius:16px;color:var(--ink);width:min(90vw,520px);padding:24px;max-height:90dvh}
 dialog::backdrop{background:var(--backdrop)}

@@ -88,7 +88,13 @@ function completeSelection(state, tasks, completed, base, byId) {
 
 function change(state, path, method, body, base) {
   if (path === '/api/import/rtm' && method === 'POST') return importRTM(state, body);
-  if (path === '/api/tasks' && method === 'POST') return updateTask(state, body, base);
+  if (path === '/api/tasks' && method === 'POST') {
+    const { title } = body;
+    if (title == null || (typeof title === 'string' && !title.trim())) {
+      return updateTask(state, { ...body, title: 'Untitled' }, base);
+    }
+    return updateTask(state, body, base);
+  }
   if (path === '/api/tasks/bulk' && method === 'PATCH') {
     const { ids, completed, priority, postpone, due } = body;
     check(Array.isArray(ids) && ids.length && ids.every(key => typeof key === 'string'), 'Select tasks to update.');
@@ -106,6 +112,7 @@ function change(state, path, method, body, base) {
         const due = postponedDue(task.due, interval, base);
         check(due, 'The postponed date is outside the supported date range.');
         task.due = due;
+        task.postponeCount = (task.postponeCount ?? 0) + 1;
       }
       return { updated: eligible.length };
     }

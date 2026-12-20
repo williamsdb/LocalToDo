@@ -642,12 +642,29 @@ function openMoveTask(task) {
   };
 }
 
+function taskStatistics(task, open) {
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: state.zone
+  });
+  const timestamp = (value, fallback) => {
+    if (!value || !Number.isFinite(Date.parse(value))) return fallback;
+    return '<time datetime="' + escape(value) + '">' + escape(formatter.format(new Date(value))) + '</time>';
+  };
+  return '<details class="task-stats"' + (open ? ' open' : '') + '><summary>Statistics</summary><dl>' +
+    '<dt>Created</dt><dd>' + timestamp(task.createdAt, 'Unknown') + '</dd>' +
+    '<dt>Postponements recorded</dt><dd>' + escape(task.postponeCount ?? 0) + '</dd>' +
+    '<dt>Completed</dt><dd>' + timestamp(task.completedAt, 'Not completed') + '</dd>' +
+    '</dl></details>';
+}
+
 function renderDetails() {
   detailsRefreshPending = false;
   const panel = $('details');
   const task = state.tasks.find(item => item.id === selected);
+  const statsOpen = !panel.hidden && panel.dataset.taskId === task?.id && panel.querySelector('.task-stats')?.open;
   panel.hidden = !task;
   if (!task) return;
+  panel.dataset.taskId = task.id;
   const repeat = task.recurrence;
   const parent = state.tasks.find(item => item.id === task.parentId);
   const children = state.tasks.filter(item => item.parentId === task.id);
@@ -688,7 +705,7 @@ function renderDetails() {
     children.map(child => '<div class="subtask-line">' + checkbox(child) + '<button data-open="' +
       escape(child.id) + '">' + escape(child.title) + '</button></div>').join('') +
     (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
-    '</section>';
+    '</section>' + taskStatistics(task, statsOpen);
   const edit = $('edit-task');
   renderTaskUrlFields($('detail-url-fields'), taskUrls(task));
   const { mode, unit, weekday, due } = edit.elements;

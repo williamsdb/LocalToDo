@@ -177,7 +177,7 @@ export function complete(state, task, done, base) {
     const ids = new Map([task, ...branch].map(item => [item.id, id()]));
     const copies = [task, ...branch].map(item => {
       const copy = { ...item, id: ids.get(item.id), parentId: ids.get(item.parentId) ?? item.parentId,
-        completedAt: null, createdAt: stamp };
+        completedAt: null, createdAt: stamp, postponeCount: 0 };
       delete copy.nextId;
       delete copy.spawnSnapshot;
       if (item === task) copy.due = due;

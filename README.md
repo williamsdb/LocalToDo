@@ -161,7 +161,7 @@ curl --fail-with-body https://todo.example.com/api/tasks \
   --data '{"title":"Renew passport","due":"tom"}'
 ```
 
-The response is HTTP 201 with the new task, including its ID. `title` is required. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `urls` (array of URL strings), `url` (single URL), `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
+The response is HTTP 201 with the new task, including its ID. If `title` is omitted, null, or blank, the task is named `Untitled`. You can send the reminder text in `notes` alone. Optional fields are `due` (date, `tod`, `tom`, or null), `listId` (defaults to `inbox`), `parentId`, `notes`, `urls` (array of URL strings), `url` (single URL), `tags` (array of strings), `priority` (0–3), and `recurrence` (for example, `{"mode":"after","unit":"week","interval":2}`). A subtask inherits its parent's list. List IDs are available in `GET /api/state` using the browser's Basic Auth credentials.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
