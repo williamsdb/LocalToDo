@@ -180,6 +180,7 @@ export function complete(state, task, done, base) {
         completedAt: null, createdAt: stamp, postponeCount: 0 };
       delete copy.nextId;
       delete copy.spawnSnapshot;
+      delete copy.attachments;
       if (item === task) copy.due = due;
       else if (item.due && task.due) {
         copy.due = shift(item.due, (Date.parse(due) - Date.parse(task.due)) / 86400000);

@@ -231,12 +231,32 @@ function renderSelection() {
   $('postpone-selection').hidden = !tasks.some(task => task.due && !task.completedAt);
 }
 
+function completionChanges(ids, completed) {
+  if (!completed) return { completed };
+  const children = new Map();
+  for (const task of state.tasks) {
+    if (!children.has(task.parentId)) children.set(task.parentId, []);
+    children.get(task.parentId).push(task.id);
+  }
+  const affected = new Set(ids);
+  for (const id of affected) {
+    for (const childId of children.get(id) ?? []) affected.add(childId);
+  }
+  const files = state.tasks.flatMap(task =>
+    affected.has(task.id) && !task.completedAt ? task.attachments ?? [] : []);
+  if (!files.length) return { completed };
+  const description = files.length === 1 ? 'the attached file' : 'the ' + files.length + ' attached files';
+  const remove = confirm('Delete ' + description + '? Choose OK to delete or Cancel to keep. The task selection will be completed either way.');
+  return remove ? { completed, deleteAttachmentIds: files.map(file => file.id) } : { completed };
+}
+
 function changeSelection(change) {
   const ids = state.tasks.filter(task => checkedTasks.has(task.id) &&
     (change.completed === undefined || !!task.completedAt !== change.completed)).map(task => task.id);
   if (!ids.length) return;
   run(async () => {
-    await api('tasks/bulk', 'PATCH', { ids, ...change });
+    const changes = change.completed === undefined ? change : completionChanges(ids, change.completed);
+    await api('tasks/bulk', 'PATCH', { ids, ...changes });
     if (change.completed !== undefined) for (const id of ids) checkedTasks.delete(id);
     notice(change.completed === undefined ? 'Priority updated.' : change.completed ? 'Tasks completed.' : 'Tasks reopened.');
   });
@@ -350,7 +370,7 @@ function bindTaskSwipes(container) {
     row.style.setProperty('--swipe-x', width + 'px');
     run(async () => {
       if (!reducedMotion.matches) await new Promise(resolve => setTimeout(resolve, 180));
-      await api('tasks/' + task.id, 'PATCH', { completed: true });
+      await api('tasks/' + task.id, 'PATCH', completionChanges([task.id], true));
       checkedTasks.delete(task.id);
       notice('Task completed.');
     }).finally(() => reset(row));
@@ -476,6 +496,10 @@ function render(full = true) {
   $('filter-date').value = filterDate;
   renderTasks();
   if (full) renderDetails();
+  else {
+    const task = state.tasks.find(item => item.id === selected);
+    if (task && $('details').dataset.taskId === task.id) renderAttachmentFiles(task);
+  }
 }
 
 function bindSmartAdd(input, listId) {
@@ -657,6 +681,55 @@ function taskStatistics(task, open) {
     '</dl></details>';
 }
 
+function renderAttachmentFiles(task) {
+  const list = $('attachment-list');
+  if (!list) return;
+  const files = task.attachments ?? [];
+  const signature = JSON.stringify(files);
+  if (list.dataset.files === signature) return;
+  list.dataset.files = signature;
+  list.hidden = !files.length;
+  list.innerHTML = files.map(file => {
+    const url = '/api/tasks/' + task.id + '/attachments/' + file.id;
+    const preview = file.imageMime ? '<img src="' + url + '" alt="" loading="lazy">' : '';
+    return '<li><a href="' + url + '"' + (file.imageMime ? ' target="_blank" rel="noopener"' : ' download') +
+      '>' + preview + '<span>' + escape(file.name) + '</span></a>' +
+      '<button type="button" class="danger" data-remove-attachment="' + escape(file.id) +
+      '" aria-label="Remove ' + escape(file.name) + '">Remove</button></li>';
+  }).join('');
+  list.onclick = event => {
+    const button = event.target.closest('[data-remove-attachment]');
+    const file = files.find(item => item.id === button?.dataset.removeAttachment);
+    if (busy || !file || !confirm('Permanently remove “' + file.name + '” from this task?')) return;
+    run(async () => {
+      await api('tasks/' + task.id + '/attachments/' + file.id, 'DELETE');
+      if (document.activeElement === button) $('attachment-files')?.focus();
+      notice('Attachment removed.');
+    }, false);
+  };
+}
+
+async function uploadAttachments(task, files) {
+  let uploaded = 0;
+  for (const file of files) {
+    try {
+      const response = await fetch('/api/tasks/' + task.id + '/attachments', {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
+        body: file
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error ?? 'Upload failed (HTTP ' + response.status + ').');
+      }
+      uploaded++;
+    } catch (error) {
+      notice(file.name + ': ' + error.message + ' ' + uploaded + ' of ' + files.length + ' files uploaded.');
+      return;
+    }
+  }
+  notice(uploaded === 1 ? 'File attached.' : uploaded + ' files attached.');
+}
+
 function renderDetails() {
   detailsRefreshPending = false;
   const panel = $('details');
@@ -705,7 +778,15 @@ function renderDetails() {
     children.map(child => '<div class="subtask-line">' + checkbox(child) + '<button data-open="' +
       escape(child.id) + '">' + escape(child.title) + '</button></div>').join('') +
     (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
-    '</section>' + taskStatistics(task, statsOpen);
+    '</section><section class="task-attachments"><h3>Attachments</h3><ul id="attachment-list" hidden></ul>' +
+    '<label for="attachment-files">Add files</label><input type="file" id="attachment-files" multiple>' +
+    '<p class="hint">Up to 20 MiB per file.</p></section>' + taskStatistics(task, statsOpen);
+  renderAttachmentFiles(task);
+  $('attachment-files').onchange = event => {
+    const files = Array.from(event.target.files);
+    event.target.value = '';
+    if (files.length) run(() => uploadAttachments(task, files), false);
+  };
   const edit = $('edit-task');
   renderTaskUrlFields($('detail-url-fields'), taskUrls(task));
   const { mode, unit, weekday, due } = edit.elements;
@@ -1165,7 +1246,7 @@ document.addEventListener('change', event => {
   const completed = event.target.checked;
   event.target.checked = !completed;
   run(async () => {
-    await api('tasks/' + toggle, 'PATCH', { completed });
+    await api('tasks/' + toggle, 'PATCH', completionChanges([toggle], completed));
     notice(completed ? 'Task completed.' : 'Task reopened.');
   });
 });

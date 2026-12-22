@@ -123,6 +123,7 @@ docker run -d --name localtodo --restart unless-stopped \
 ```
 
 Back up the database with SQLite's online backup command, or stop the service before copying the data directory.
+Task attachments are included in the SQLite backup. Task Details accepts multiple files up to 20 MiB each, and PNG, JPEG, GIF, and WebP images have clickable previews. If you use a reverse proxy, its request size limit must also allow the files you want to upload.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
