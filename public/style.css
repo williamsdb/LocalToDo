@@ -115,6 +115,9 @@ h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.06em;margin:0
 .subtask-line button{text-align:left;overflow-wrap:anywhere;min-width:0}
 .subtask-form{display:flex;gap:6px;margin:10px 0}
 .task-attachments{margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
+.task-attachments.attachment-dragover{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px;background:var(--active)}
+.attachment-drop-hint{display:none}
+@media(any-pointer:fine){.attachment-drop-hint{display:inline}}
 .task-attachments h3{font-size:1rem;margin:0 0 8px}
 .task-attachments ul:not([hidden]){list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px}
 .task-attachments a{display:grid;align-content:start;gap:6px;padding:8px;border:1px solid var(--line);border-radius:7px;overflow-wrap:anywhere;color:var(--accent)}

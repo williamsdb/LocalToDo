@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { isUtf8 } from 'node:buffer';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -90,6 +91,14 @@ function imageMime(bytes) {
   if (bytes.subarray(0, 3).toString('hex') === 'ffd8ff') return 'image/jpeg';
   if (['GIF87a', 'GIF89a'].includes(bytes.subarray(0, 6).toString())) return 'image/gif';
   if (bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function attachmentPreviewMime(file, bytes) {
+  if (file.imageMime) return file.imageMime;
+  const content = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (content.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (/\.txt$/i.test(file.name) && !content.includes(0) && isUtf8(content)) return 'text/plain; charset=utf-8';
   return null;
 }
 
@@ -280,11 +289,14 @@ const server = createServer(async (request, response) => {
       const bytes = readAttachment.get(file.id)?.content;
       check(bytes, 'Attachment does not exist.', 404);
       const filename = encodeURIComponent(file.name).replace(/'/g, '%27');
+      const previewMime = attachmentPreviewMime(file, bytes);
       response.writeHead(200, {
-        'Content-Type': file.imageMime ?? 'application/octet-stream',
-        'Content-Disposition': (file.imageMime ? 'inline' : 'attachment') + "; filename*=UTF-8''" + filename,
+        'Content-Type': previewMime ?? 'application/octet-stream',
+        'Content-Disposition': (previewMime ? 'inline' : 'attachment') + "; filename*=UTF-8''" + filename,
         'Content-Length': bytes.length,
-        'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'"
+        'Content-Security-Policy': previewMime === 'application/pdf'
+          ? "default-src 'none'; frame-ancestors 'none'"
+          : "default-src 'none'; sandbox; frame-ancestors 'none'"
       });
       return response.end(method === 'HEAD' ? undefined : bytes);
     }

@@ -692,8 +692,8 @@ function renderAttachmentFiles(task) {
   list.innerHTML = files.map(file => {
     const url = '/api/tasks/' + task.id + '/attachments/' + file.id;
     const preview = file.imageMime ? '<img src="' + url + '" alt="" loading="lazy">' : '';
-    return '<li><a href="' + url + '"' + (file.imageMime ? ' target="_blank" rel="noopener"' : ' download') +
-      '>' + preview + '<span>' + escape(file.name) + '</span></a>' +
+    return '<li><a href="' + url + '" target="_blank" rel="noopener">' +
+      preview + '<span>' + escape(file.name) + '</span></a>' +
       '<button type="button" class="danger" data-remove-attachment="' + escape(file.id) +
       '" aria-label="Remove ' + escape(file.name) + '">Remove</button></li>';
   }).join('');
@@ -728,6 +728,44 @@ async function uploadAttachments(task, files) {
     }
   }
   notice(uploaded === 1 ? 'File attached.' : uploaded + ' files attached.');
+}
+
+function bindAttachmentUpload(task) {
+  const section = $('task-attachments');
+  const input = $('attachment-files');
+  const upload = files => {
+    if (files.length) run(() => uploadAttachments(task, files), false);
+  };
+  input.onchange = () => {
+    const files = Array.from(input.files);
+    input.value = '';
+    upload(files);
+  };
+
+  let dragDepth = 0;
+  const hasFiles = event => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  section.ondragenter = event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dragDepth++;
+    section.classList.toggle('attachment-dragover', !busy);
+  };
+  section.ondragover = event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+  };
+  section.ondragleave = () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) section.classList.remove('attachment-dragover');
+  };
+  section.ondrop = event => {
+    dragDepth = 0;
+    section.classList.remove('attachment-dragover');
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    if (!busy) upload(Array.from(event.dataTransfer.files));
+  };
 }
 
 function renderDetails() {
@@ -778,15 +816,11 @@ function renderDetails() {
     children.map(child => '<div class="subtask-line">' + checkbox(child) + '<button data-open="' +
       escape(child.id) + '">' + escape(child.title) + '</button></div>').join('') +
     (task.completedAt ? '' : '<form class="subtask-form" id="new-subtask"><input id="subtask-title" name="title" required maxlength="260" autocomplete="off" aria-label="New subtask" placeholder="Add a subtask"><button class="quiet">Add</button></form>') +
-    '</section><section class="task-attachments"><h3>Attachments</h3><ul id="attachment-list" hidden></ul>' +
+    '</section><section class="task-attachments" id="task-attachments"><h3>Attachments</h3><ul id="attachment-list" hidden></ul>' +
     '<label for="attachment-files">Add files</label><input type="file" id="attachment-files" multiple>' +
-    '<p class="hint">Up to 20 MiB per file.</p></section>' + taskStatistics(task, statsOpen);
+    '<p class="hint"><span class="attachment-drop-hint">You can also drop files here. </span>Up to 20 MiB per file.</p></section>' + taskStatistics(task, statsOpen);
   renderAttachmentFiles(task);
-  $('attachment-files').onchange = event => {
-    const files = Array.from(event.target.files);
-    event.target.value = '';
-    if (files.length) run(() => uploadAttachments(task, files), false);
-  };
+  bindAttachmentUpload(task);
   const edit = $('edit-task');
   renderTaskUrlFields($('detail-url-fields'), taskUrls(task));
   const { mode, unit, weekday, due } = edit.elements;
