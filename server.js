@@ -247,7 +247,8 @@ const server = createServer(async (request, response) => {
     "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('Referrer-Policy', 'no-referrer');
   try {
-    const path = new URL(request.url, 'http://localhost').pathname;
+    const url = new URL(request.url, 'http://localhost');
+    const path = url.pathname;
     const method = request.method;
     if (!password) {
       const localHost = new URL('http://' + (request.headers.host ?? 'localhost')).hostname;
@@ -290,13 +291,14 @@ const server = createServer(async (request, response) => {
       check(bytes, 'Attachment does not exist.', 404);
       const filename = encodeURIComponent(file.name).replace(/'/g, '%27');
       const previewMime = attachmentPreviewMime(file, bytes);
+      const inline = previewMime && !url.searchParams.has('download');
       response.writeHead(200, {
-        'Content-Type': previewMime ?? 'application/octet-stream',
-        'Content-Disposition': (previewMime ? 'inline' : 'attachment') + "; filename*=UTF-8''" + filename,
+        'Content-Type': inline ? previewMime : 'application/octet-stream',
+        'Content-Disposition': (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + filename,
         'Content-Length': bytes.length,
-        'Content-Security-Policy': previewMime === 'application/pdf'
-          ? "default-src 'none'; frame-ancestors 'none'"
-          : "default-src 'none'; sandbox; frame-ancestors 'none'"
+        'Content-Security-Policy': inline && previewMime === 'application/pdf'
+          ? "default-src 'none'; frame-ancestors 'self'"
+          : "default-src 'none'; sandbox; frame-ancestors " + (inline ? "'self'" : "'none'")
       });
       return response.end(method === 'HEAD' ? undefined : bytes);
     }

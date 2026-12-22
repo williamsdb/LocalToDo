@@ -692,12 +692,19 @@ function renderAttachmentFiles(task) {
   list.innerHTML = files.map(file => {
     const url = '/api/tasks/' + task.id + '/attachments/' + file.id;
     const preview = file.imageMime ? '<img src="' + url + '" alt="" loading="lazy">' : '';
-    return '<li><a href="' + url + '" target="_blank" rel="noopener">' +
+    return '<li><a href="' + url + '" data-preview-attachment>' +
       preview + '<span>' + escape(file.name) + '</span></a>' +
       '<button type="button" class="danger" data-remove-attachment="' + escape(file.id) +
       '" aria-label="Remove ' + escape(file.name) + '">Remove</button></li>';
   }).join('');
-  list.onclick = event => {
+  list.onclick = async event => {
+    const link = event.target.closest('[data-preview-attachment]');
+    if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      try { await previewAttachment(task.id, link); }
+      catch (error) { notice(error.message); }
+      return;
+    }
     const button = event.target.closest('[data-remove-attachment]');
     const file = files.find(item => item.id === button?.dataset.removeAttachment);
     if (busy || !file || !confirm('Permanently remove “' + file.name + '” from this task?')) return;
@@ -708,6 +715,32 @@ function renderAttachmentFiles(task) {
     }, false);
   };
 }
+
+async function previewAttachment(taskId, link) {
+  const response = await fetch(link.href, { method: 'HEAD' });
+  if (selected !== taskId) return;
+  if (!response.ok) throw new Error('Could not open the attachment.');
+  if (!response.headers.get('Content-Disposition')?.startsWith('inline')) {
+    window.location.assign(link.href);
+    return;
+  }
+
+  const dialog = $('attachment-preview');
+  if (dialog.open || $('dialog').open) return;
+  const name = link.textContent.trim();
+  const image = response.headers.get('Content-Type')?.startsWith('image/');
+  const viewer = document.createElement(image ? 'img' : 'iframe');
+  if (image) viewer.alt = name;
+  else viewer.title = name;
+  viewer.src = link.href;
+  $('attachment-preview-title').textContent = name;
+  $('attachment-preview-content').replaceChildren(viewer);
+  $('download-attachment-preview').href = link.href + '?download=1';
+  dialog.showModal();
+}
+
+$('close-attachment-preview').onclick = () => $('attachment-preview').close();
+$('attachment-preview').onclose = () => $('attachment-preview-content').replaceChildren();
 
 async function uploadAttachments(task, files) {
   let uploaded = 0;
@@ -1285,7 +1318,7 @@ document.addEventListener('change', event => {
   });
 });
 document.addEventListener('keydown', event => {
-  if ($('dialog').open) return;
+  if ($('dialog').open || $('attachment-preview').open) return;
   if (event.key === 'Escape') {
     if (checkedTasks.size) { checkedTasks.clear(); renderTasks(); }
     else if (selected) closeDetail();

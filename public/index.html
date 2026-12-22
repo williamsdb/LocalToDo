@@ -93,6 +93,14 @@
     <aside class="details" id="details" aria-label="Task details" hidden></aside>
   </div>
   <dialog id="dialog"><form id="dialog-form"></form></dialog>
+  <dialog id="attachment-preview" aria-labelledby="attachment-preview-title">
+    <div class="dialog-header">
+      <h2 id="attachment-preview-title"></h2>
+      <button type="button" class="icon" id="close-attachment-preview" aria-label="Close preview" autofocus>×</button>
+    </div>
+    <div id="attachment-preview-content"></div>
+    <a id="download-attachment-preview" download>Download file</a>
+  </dialog>
   <p id="notice" role="status" hidden></p>
 </body>
 </html>
