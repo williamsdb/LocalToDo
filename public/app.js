@@ -14,6 +14,7 @@ const views = [
   ['week', 'This week', '▦'], ['overdue', 'Overdue', '◴'], ['none', 'No due date', '○']
 ];
 const absoluteFilters = ['before', 'after', 'on'];
+const viewsWithOverdue = ['today', 'tomorrow', 'week'];
 const preferencesKey = 'localtodo.viewPreferences';
 const darkSystem = matchMedia('(prefers-color-scheme: dark)');
 let state = { tasks: [], lists: [], filters: [], zone: 'Europe/London' };
@@ -171,12 +172,14 @@ function visibleTasks(key, selectedStatus, withSearch = false) {
   const viewDate = views.some(item => item[0] === key) && key !== 'all' ? key : 'any';
   const search = withSearch ? $('search').value : '';
   const acrossViews = withSearch && globalSearch();
+  const includeOverdue = viewsWithOverdue.includes(viewDate);
   return state.tasks.filter(task => fitsStatus(task, selectedStatus) &&
     (!list || task.listId === list.id) &&
     (!filter?.listId || task.listId === filter.listId) &&
     (!filter?.priority || String(task.priority) === filter.priority) &&
     (!filter?.query || fitsQuery(task, filter.query)) &&
-    matchesDate(task.due, filter?.dateType ?? viewDate, now, filter?.date) &&
+    (matchesDate(task.due, filter?.dateType ?? viewDate, now, filter?.date) ||
+      (includeOverdue && !task.completedAt && matchesDate(task.due, 'overdue', now))) &&
     (!withSearch || (fitsQuery(task, search) &&
       (acrossViews || matchesDate(task.due, absoluteFilters.includes(dateType) && !filterDate ? 'any' : dateType, now, filterDate)))));
 }
@@ -279,8 +282,7 @@ function taskRow(task, byId, branch, progress, groupedByList) {
   const trail = [groupedByList ? null : list?.name, branch?.depth ? null : parentPath(task, byId),
     ...(task.tags ?? []).map(tag => '#' + tag)].filter(Boolean).join(' · ');
   const total = progress?.total ?? 0;
-  const summary = total ? (progress.done ? progress.done + ' of ' + total + ' done' :
-    total + (total === 1 ? ' subtask' : ' subtasks')) : '';
+  const summary = total ? (total - progress.done) + ' of ' + total + ' left to do' : '';
   const expander = branch?.hasChildren ? '<button class="branch-toggle icon" type="button" data-branch="' +
     escape(task.id) + '" aria-expanded="' + branch.expanded + '" aria-label="' +
     (branch.expanded ? 'Collapse subtasks of ' : 'Expand subtasks of ') + escape(task.title) +
